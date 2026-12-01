@@ -27,3 +27,18 @@ This repository contains application source code only. It does not distribute co
 
 ## Build verification
 GitHub Actions runs unit tests, assembles the debug APK, and uploads the APK as a 14-day artifact after a successful build. Physical Android TV, D-pad, emulator compatibility, and Roblox device testing are still required before production release.
+
+
+## Free Games Library
+
+The TV interface includes a Free Games Library source directory for PDROMS, Libretro, Nostalgia Lab, and itch.io. It provides source links and source-specific licensing notes. It does not scrape provider feeds or mirror provider files.
+
+**Direct-download status:** no titles are currently enabled for in-app downloading. A release is eligible only after its individual game code and assets have an explicit, verifiable redistribution license, the publisher/source permits direct downloading, and the download URL and SHA-256 checksum have been reviewed. "Free" or "freeware" alone is not treated as proof of redistribution permission.
+
+Provider limitations:
+- PDROMS warns that some fan games may lack explicit rights-holder permission and prohibits automated RSS/news republishing without prior written consent.
+- Libretro provides emulator/core documentation and content references; individual core/content licenses vary, and some are non-commercial.
+- Nostalgia Lab provides metadata and explicitly says it does not host or distribute ROM/BIOS files; API access requires a user-generated API key.
+- itch.io is a developer marketplace; each game's license and download permissions must be reviewed individually.
+
+No commercial ROMs, BIOS files, firmware, or unverified game assets are bundled or redistributed.
