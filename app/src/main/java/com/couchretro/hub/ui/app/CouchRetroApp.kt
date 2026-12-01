@@ -40,7 +40,7 @@ fun CouchRetroApp(viewModel: AppViewModel) {
                 )
             }
             composable("free-games") {
-                FreeGamesScreen(onBack = { navController.popBackStack() })
+                FreeGamesScreen(\n                    onBack = { navController.popBackStack() },\n                    onAddDownloadedFolder = viewModel::addFolder,\n                )
             }
             composable(
                 route = "library/{consoleId}",
