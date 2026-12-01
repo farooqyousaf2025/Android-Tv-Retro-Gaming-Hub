@@ -1,7 +1,6 @@
 package com.couchretro.hub.data.remote
 
 import android.content.Context
-import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -10,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 
@@ -37,6 +37,51 @@ sealed interface GameDownloadEvent {
     data class Progress(val bytesDownloaded: Long, val totalBytes: Long?) : GameDownloadEvent
     data class Complete(val fileName: String, val sha256: String, val bytesDownloaded: Long) : GameDownloadEvent
     data class Failed(val reason: String) : GameDownloadEvent
+}
+
+/**
+ * Pure release-metadata validation shared by the downloader and unit tests.
+ */
+internal object GameReleaseValidator {
+    private val sha256Pattern = Regex("^[a-fA-F0-9]{64}$")
+    private val safeFileNamePattern = Regex("^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$")
+
+    fun validate(release: VerifiedGameRelease): String? {
+        if (release.id.isBlank() || release.title.isBlank() || release.platform.isBlank()) {
+            return "Release metadata is incomplete."
+        }
+        if (!release.redistributionAllowed || release.licenseName.isBlank()) {
+            return "This release has no verified redistribution permission."
+        }
+        if (!isHttps(release.licenseEvidenceUrl)) {
+            return "A public HTTPS licence/evidence URL is required."
+        }
+        if (!sha256Pattern.matches(release.sha256)) {
+            return "The release must provide a valid 64-character SHA-256 checksum."
+        }
+        if (!safeFileNamePattern.matches(release.fileName) || release.fileName.endsWith(".part", true)) {
+            return "The release filename is not allowed."
+        }
+        if (release.approvedDownloadHosts.isEmpty()) {
+            return "At least one reviewed download host is required."
+        }
+        val uri = runCatching { URI(release.downloadUrl) }.getOrNull()
+            ?: return "The download URL is invalid."
+        val host = uri.host
+        if (!uri.scheme.equals("https", ignoreCase = true) || host.isNullOrBlank()) {
+            return "Only HTTPS download URLs are supported."
+        }
+        if (host.lowercase() !in release.approvedDownloadHosts.map { it.lowercase() }.toSet()) {
+            return "The download host is not in the release's approved host list."
+        }
+        return null
+    }
+
+    private fun isHttps(value: String): Boolean =
+        runCatching {
+            val uri = URI(value)
+            uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
+        }.getOrDefault(false)
 }
 
 /**
@@ -133,35 +178,8 @@ class VerifiedGameDownloader(private val context: Context) {
         }
     }
 
-    private fun validate(release: VerifiedGameRelease): String? {
-        if (release.id.isBlank() || release.title.isBlank() || release.platform.isBlank()) {
-            return "Release metadata is incomplete."
-        }
-        if (!release.redistributionAllowed || release.licenseName.isBlank()) {
-            return "This release has no verified redistribution permission."
-        }
-        if (!isHttps(release.licenseEvidenceUrl)) {
-            return "A public HTTPS licence/evidence URL is required."
-        }
-        if (!SHA256.matches(release.sha256)) {
-            return "The release must provide a valid 64-character SHA-256 checksum."
-        }
-        if (!SAFE_FILE_NAME.matches(release.fileName) || release.fileName.endsWith(".part", true)) {
-            return "The release filename is not allowed."
-        }
-        if (release.approvedDownloadHosts.isEmpty()) {
-            return "At least one reviewed download host is required."
-        }
-        val uri = runCatching { Uri.parse(release.downloadUrl) }.getOrNull()
-            ?: return "The download URL is invalid."
-        if (uri.scheme != "https" || uri.host.isNullOrBlank()) {
-            return "Only HTTPS download URLs are supported."
-        }
-        if (uri.host!!.lowercase() !in release.approvedDownloadHosts.map { it.lowercase() }.toSet()) {
-            return "The download host is not in the release's approved host list."
-        }
-        return null
-    }
+    private fun validate(release: VerifiedGameRelease): String? =
+        GameReleaseValidator.validate(release)
 
     private fun openApprovedConnection(release: VerifiedGameRelease): HttpURLConnection {
         val approvedHosts = release.approvedDownloadHosts.map { it.lowercase() }.toSet()
