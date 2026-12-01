@@ -25,6 +25,12 @@ data class VerifiedGameRelease(
     val id: String,
     val title: String,
     val platform: String,
+    val developerName: String,
+    val sourcePageUrl: String,
+    /** ISO-8601 calendar date on which this exact release was reviewed. */
+    val reviewedOn: String,
+    /** Maintainer identity or review team responsible for the rights check. */
+    val reviewedBy: String,
     val fileName: String,
     val downloadUrl: String,
     val sha256: String,
@@ -48,11 +54,17 @@ internal object GameReleaseValidator {
     private val safeFileNamePattern = Regex("^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$")
 
     fun validate(release: VerifiedGameRelease): String? {
-        if (release.id.isBlank() || release.title.isBlank() || release.platform.isBlank()) {
+        if (release.id.isBlank() || release.title.isBlank() || release.platform.isBlank() ||
+            release.developerName.isBlank() || release.reviewedBy.isBlank() ||
+            !Regex("^\\\\d{4}-\\\\d{2}-\\\\d{2}$").matches(release.reviewedOn)
+        ) {
             return "Release metadata is incomplete."
         }
         if (!release.redistributionAllowed || release.licenseName.isBlank()) {
             return "This release has no verified redistribution permission."
+        }
+        if (!isHttps(release.sourcePageUrl)) {
+            return "A public HTTPS official source page is required."
         }
         if (!isHttps(release.licenseEvidenceUrl)) {
             return "A public HTTPS licence/evidence URL is required."
