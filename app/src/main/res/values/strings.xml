@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CouchRetro</string>
+    <string name="home_title">Your game library</string>
+    <string name="add_games">Add games</string>
+    <string name="scan_device">Scan this device</string>
+    <string name="rescan">Rescan</string>
+    <string name="continue_playing">Continue playing</string>
+    <string name="consoles">Consoles</string>
+    <string name="favorites">Favorites</string>
+    <string name="folders">Folders</string>
+    <string name="no_games_title">Your library is empty</string>
+    <string name="no_games_body">Add a USB drive or a folder with ROM files. CouchRetro scans it and finds cover art.</string>
+    <string name="scanning_title">Scanning library</string>
+    <string name="scanning_in_progress">Scanning…</string>
+    <string name="scanning_files">%1$d files checked</string>
+    <string name="scanning_roms">%1$d games found</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="play">Play</string>
+    <string name="favorite">Favorite</string>
+    <string name="remove_favorite">Remove favorite</string>
+    <string name="back">Back</string>
+    <string name="all_games">All games</string>
+    <string name="recently_played">Recently played</string>
+    <string name="no_games_console">No games for this console yet.</string>
+    <string name="install_emulator">Install %1$s</string>
+    <string name="emulator_missing">%1$s is not installed.</string>
+    <string name="emulators_installed">Emulators: %1$s</string>
+    <string name="no_emulators">No supported emulator installed</string>
+    <string name="folder_removed">Folder removed</string>
+    <string name="scan_complete">%1$d games found in %2$s</string>
+    <string name="scan_failed">Scan failed: %1$s</string>
+    <string name="unknown_error">Something went wrong.</string>
+    <string name="game_size">%1$s MB</string>
+    <string name="game_year">%1$d</string>
+    <string name="game_year_label">Release year</string>
+    <string name="game_size_label">Size</string>
+    <string name="emulator_label">Emulator</string>
+    <string name="crc32_label">CRC32</string>
+    <string name="no_description">No description available.</string>
+    <string name="game_count">%1$d games</string>
+    <string name="crc32">CRC32: %1$s</string>
+    <string name="remove_folder">Remove %1$s</string>
+    <string name="remove_folder_action">Remove</string>
+</resources>

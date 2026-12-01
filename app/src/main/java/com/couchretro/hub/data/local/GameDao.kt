@@ -1,0 +1,67 @@
+package com.couchretro.hub.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface GameDao {
+    @Query("SELECT * FROM games ORDER BY displayName COLLATE NOCASE ASC")
+    fun observeAll(): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games WHERE platform = :platform ORDER BY displayName COLLATE NOCASE ASC")
+    fun observeByPlatform(platform: String): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games WHERE favorite = 1 ORDER BY displayName COLLATE NOCASE ASC")
+    fun observeFavorites(): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games WHERE lastPlayedAt IS NOT NULL ORDER BY lastPlayedAt DESC LIMIT :limit")
+    fun observeRecentlyPlayed(limit: Int): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games WHERE uri = :uri LIMIT 1")
+    suspend fun findByUri(uri: String): GameEntity?
+
+    @Query("SELECT * FROM games WHERE sourceTreeUri = :treeUri")
+    suspend fun getBySourceTree(treeUri: String): List<GameEntity>
+
+    @Query("SELECT platform, COUNT(*) AS gameCount FROM games GROUP BY platform")
+    fun observePlatformCounts(): Flow<List<PlatformCount>>
+
+    @Upsert
+    suspend fun upsertAll(games: List<GameEntity>)
+
+    @Query("UPDATE games SET favorite = :favorite WHERE uri = :uri")
+    suspend fun updateFavorite(uri: String, favorite: Boolean)
+
+    @Query(
+        "UPDATE games SET coverUrl = :coverUrl, description = :description, " +
+            "releaseYear = :releaseYear, metadataUpdatedAt = :updatedAt WHERE uri = :uri",
+    )
+    suspend fun updateMetadata(
+        uri: String,
+        coverUrl: String?,
+        description: String?,
+        releaseYear: Int?,
+        updatedAt: Long,
+    )
+
+    @Query(
+        "UPDATE games SET lastPlayedAt = :playedAt, " +
+            "playTimeMillis = playTimeMillis + :durationMillis WHERE uri = :uri",
+    )
+    suspend fun recordPlaySession(uri: String, playedAt: Long, durationMillis: Long)
+
+    @Query("DELETE FROM games WHERE sourceTreeUri = :treeUri")
+    suspend fun deleteBySourceTree(treeUri: String)
+
+    @Query("DELETE FROM games WHERE uri = :uri")
+    suspend fun deleteByUri(uri: String)
+}
+
+data class PlatformCount(
+    val platform: String,
+    val gameCount: Int,
+)

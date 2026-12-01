@@ -1,0 +1,39 @@
+package com.couchretro.hub.data.local
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(
+    tableName = "games",
+    indices = [
+        Index(value = ["uri"], unique = true),
+        Index(value = ["platform"]),
+        Index(value = ["favorite"]),
+        Index(value = ["sourceTreeUri"]),
+    ],
+)
+data class GameEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val uri: String,
+    val sourceTreeUri: String,
+    val relativePath: String,
+    val fileName: String,
+    val displayName: String,
+    val platform: String,
+    val fileSize: Long,
+    val lastModified: Long,
+    val crc32: String?,
+    val coverUrl: String?,
+    val description: String?,
+    val releaseYear: Int?,
+    @ColumnInfo(defaultValue = "0")
+    val favorite: Boolean = false,
+    val lastPlayedAt: Long?,
+    @ColumnInfo(defaultValue = "0")
+    val playTimeMillis: Long = 0,
+    val metadataUpdatedAt: Long?,
+    val addedAt: Long = System.currentTimeMillis(),
+)

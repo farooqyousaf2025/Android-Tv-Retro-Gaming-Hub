@@ -1,0 +1,36 @@
+package com.couchretro.hub
+
+import com.couchretro.hub.data.local.Console
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ConsoleTest {
+    @Test
+    fun `detects unique extensions`() {
+        assertEquals(Console.NES, Console.detect("Super Mario Bros.nes"))
+        assertEquals(Console.SNES, Console.detect("Chrono Trigger.sfc"))
+        assertEquals(Console.GBA, Console.detect("Metroid Fusion.gba"))
+    }
+
+    @Test
+    fun `uses folder names for shared extensions`() {
+        assertEquals(Console.PS1, Console.detect("Final Fantasy VII.iso", "PS1/Final Fantasy VII.iso"))
+        assertEquals(Console.PSP, Console.detect("God of War.iso", "PSP/God of War.iso"))
+        assertEquals(Console.DREAMCAST, Console.detect("Sonic Adventure.chd", "Dreamcast/Sonic Adventure.chd"))
+    }
+
+    @Test
+    fun `defaults shared image files to PlayStation`() {
+        assertEquals(Console.PS1, Console.detect("Mystery Game.iso", "ROMs/Mystery Game.iso"))
+    }
+
+    @Test
+    fun `rejects unsupported files`() {
+        assertNull(Console.detect("readme.txt"))
+        assertFalse(Console.isRom("bios.bin"))
+        assertTrue(Console.isRom("game.zip"))
+    }
+}
