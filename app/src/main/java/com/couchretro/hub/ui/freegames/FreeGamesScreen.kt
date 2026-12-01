@@ -31,6 +31,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import com.couchretro.hub.data.remote.GameDownloadEvent
+import com.couchretro.hub.data.remote.VerifiedGameCatalog
 import com.couchretro.hub.data.remote.VerifiedGameDownloader
 import kotlinx.coroutines.launch
 
@@ -148,13 +149,53 @@ fun FreeGamesScreen(
                 "The catalogue is intentionally empty until specific game binaries have documented redistribution permission, a reviewed HTTPS host, and a verified SHA-256 checksum. A free listing or emulator licence is not enough.",
                 color = Color(0xFFD0D7E2), fontSize = 13.sp,
             )
-            Text("0 verified releases available", color = Color(0xFFFFD38A), fontSize = 13.sp)
+            Text("${VerifiedGameCatalog.releases.size} verified releases available", color = Color(0xFFFFD38A), fontSize = 13.sp)
         }
 
         LazyColumn(
             contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            items(VerifiedGameCatalog.releases, key = { it.id }) { release ->
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .background(Color(0xFF1B2433), RoundedCornerShape(14.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(release.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text(release.platform, color = Color(0xFFD0D7E2), fontSize = 13.sp)
+                    Text("Licence: ${release.licenseName}", color = Color(0xFF8EC5FF), fontSize = 12.sp)
+                    Button(
+                        enabled = !downloading && destinationTreeUri != null,
+                        onClick = {
+                            val folderUri = destinationTreeUri ?: return@Button
+                            downloading = true
+                            downloadStatus = "Starting ${release.title}…"
+                            scope.launch {
+                                downloader.download(release, folderUri).collect { event ->
+                                    when (event) {
+                                        is GameDownloadEvent.Progress -> {
+                                            val total = event.totalBytes?.let { " / $it bytes" } ?: " bytes"
+                                            downloadStatus = "Downloaded ${event.bytesDownloaded}$total"
+                                        }
+                                        is GameDownloadEvent.Failed -> {
+                                            downloading = false
+                                            downloadStatus = event.reason
+                                        }
+                                        is GameDownloadEvent.Complete -> {
+                                            downloading = false
+                                            downloadStatus = "${event.fileName} verified (SHA-256) and saved. Adding folder to your CouchRetro library…"
+                                            onAddDownloadedFolder(folderUri)
+                                        }
+                                    }
+                                }
+                                downloading = false
+                            }
+                        },
+                    ) { Text(if (downloading) "Downloading…" else "Download and verify") }
+                }
+            }
             items(sources, key = { it.name }) { source ->
                 Column(
                     modifier = Modifier.fillMaxWidth()
