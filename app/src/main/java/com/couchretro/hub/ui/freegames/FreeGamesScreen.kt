@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -127,21 +127,31 @@ fun FreeGamesScreen(onBack: () -> Unit) {
     }
 
     selectedSource?.let { source ->
-        AlertDialog(
-            onDismissRequest = { selectedSource = null },
-            title = { Text(source.name) },
-            text = { Text(source.note) },
-            confirmButton = {
+        Dialog(onDismissRequest = { selectedSource = null }) {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .background(Color(0xFF202B3B), RoundedCornerShape(16.dp))
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(source.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(source.note, color = Color(0xFFD0D7E2), fontSize = 14.sp)
                 Button(onClick = { selectedSource = null }) { Text("Close") }
-            },
-        )
+            }
+        }
     }
     if (openError) {
-        AlertDialog(
-            onDismissRequest = { openError = false },
-            title = { Text("Cannot open source") },
-            text = { Text("No compatible browser is available on this device.") },
-            confirmButton = { Button(onClick = { openError = false }) { Text("OK") } },
-        )
+        Dialog(onDismissRequest = { openError = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .background(Color(0xFF202B3B), RoundedCornerShape(16.dp))
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Cannot open source", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("No compatible browser is available on this device.", color = Color(0xFFD0D7E2))
+                Button(onClick = { openError = false }) { Text("OK") }
+            }
+        }
     }
 }
