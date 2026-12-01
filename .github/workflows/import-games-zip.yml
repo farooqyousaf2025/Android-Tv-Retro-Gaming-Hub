@@ -50,11 +50,14 @@ jobs:
                       continue
 
                   target = Path(*relative.parts)
+                  with zf.open(info) as source:
+                      data = source.read()
                   if target.exists():
-                      raise SystemExit(f"Refusing to overwrite existing path: {target}")
+                      if target.read_bytes() != data:
+                          raise SystemExit(f"Refusing to overwrite changed existing path: {target}")
+                      continue
                   target.parent.mkdir(parents=True, exist_ok=True)
-                  with zf.open(info) as source, target.open("wb") as output:
-                      shutil.copyfileobj(source, output)
+                  target.write_bytes(data)
                   extracted.append(target.as_posix())
 
           required = [
@@ -67,11 +70,13 @@ jobs:
           if missing:
               raise SystemExit("Archive did not produce required project files: " + ", ".join(missing))
 
-          Path(".gitignore").write_text(
-              "*.iml\n.gradle/\n/local.properties\n/.idea/\n.DS_Store\n"
-              "/build/\n**/build/\n/captures/\n.externalNativeBuild/\n.cxx/\n",
-              encoding="utf-8",
-          )
+          gitignore = Path(".gitignore")
+          if not gitignore.exists():
+              gitignore.write_text(
+                  "*.iml\n.gradle/\n/local.properties\n/.idea/\n.DS_Store\n"
+                  "/build/\n**/build/\n/captures/\n.externalNativeBuild/\n.cxx/\n",
+                  encoding="utf-8",
+              )
           print(f"Extracted {len(extracted)} project files into the repository root.")
           PY
           chmod +x gradlew
@@ -94,9 +99,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
 
       - name: Install Android SDK platform
         run: |
