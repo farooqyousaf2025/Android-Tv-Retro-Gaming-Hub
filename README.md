@@ -42,3 +42,8 @@ Provider limitations:
 - itch.io is a developer marketplace; each game's license and download permissions must be reviewed individually.
 
 No commercial ROMs, BIOS files, firmware, or unverified game assets are bundled or redistributed.
+
+
+## Automated Android emulator smoke test
+
+A separate manual GitHub Actions workflow is available at **Actions → Android TV Emulator Smoke Test → Run workflow**. It builds the debug APK, runs the JVM unit tests, starts an Android 15 (API 35) x86_64 emulator, installs CouchRetro, launches the app, and checks that the app process remains alive. This is a basic startup smoke test, not a substitute for testing on a physical Android TV or validating D-pad focus, remote-control behavior, emulator integrations, and TV-specific rendering.
