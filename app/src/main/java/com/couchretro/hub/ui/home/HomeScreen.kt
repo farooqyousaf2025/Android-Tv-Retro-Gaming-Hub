@@ -125,6 +125,11 @@ fun HomeScreen(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
             )
 
+            RobloxLauncher(
+                onMessage = viewModel::showMessage,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+            )
+
             if (uiState.games.isEmpty()) {
                 EmptyLibrary(
                     onAddGames = { addFolderLauncher.launch(null) },

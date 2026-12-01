@@ -24,6 +24,7 @@
         <package android:name="org.ppsspp.ppssppgold" />
         <package android:name="org.dolphinemu.dolphinemu" />
         <package android:name="org.dolphinemu.dolphinemu.mmjr" />
+        <package android:name="com.roblox.client" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="content" />

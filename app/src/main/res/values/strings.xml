@@ -43,4 +43,11 @@
     <string name="crc32">CRC32: %1$s</string>
     <string name="remove_folder">Remove %1$s</string>
     <string name="remove_folder_action">Remove</string>
+    <string name="roblox_title">Roblox</string>
+    <string name="roblox_open">Open official Roblox app</string>
+    <string name="roblox_install">Get Roblox from Google Play</string>
+    <string name="roblox_installed_description">Installed • Opens separately from CouchRetro. Internet connection required.</string>
+    <string name="roblox_not_installed_description">Not detected • Availability depends on your Android TV model and region.</string>
+    <string name="roblox_launch_failed">CouchRetro couldn't open Roblox. Try launching it from your TV's app list.</string>
+    <string name="roblox_store_unavailable">Google Play couldn't be opened on this device.</string>
 </resources>
