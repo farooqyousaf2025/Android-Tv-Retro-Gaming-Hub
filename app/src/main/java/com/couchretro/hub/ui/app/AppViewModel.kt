@@ -147,7 +147,7 @@ class AppViewModel(
         when (val result = emulatorLauncher.launch(game)) {
             is LaunchResult.Launched -> {
                 viewModelScope.launch {
-                    repository.recordPlaySession(game.uri, 0)
+                    repository.recordGameLaunch(game.uri)
                 }
             }
 
