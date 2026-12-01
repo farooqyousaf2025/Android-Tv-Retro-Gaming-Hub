@@ -53,6 +53,7 @@ fun HomeScreen(
     viewModel: AppViewModel,
     uiState: AppUiState,
     onConsoleClick: (Console) -> Unit,
+    onFreeGamesClick: () -> Unit,
 ) {
     var focusedConsole by remember { mutableStateOf(Console.NES) }
     val addFolderLauncher = rememberLauncherForActivityResult(
@@ -102,6 +103,8 @@ fun HomeScreen(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
+                Button(onClick = onFreeGamesClick) { Text("Free Games") }
+                Spacer(Modifier.width(10.dp))
                 Button(onClick = { viewModel.rescanAll() }) {
                     Text(stringResource(R.string.rescan))
                 }
