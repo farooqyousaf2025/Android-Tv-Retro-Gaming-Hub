@@ -7,7 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
@@ -48,17 +48,17 @@ class VerifiedGameDownloader(private val context: Context) {
     fun download(
         release: VerifiedGameRelease,
         destinationTreeUri: Uri,
-    ): Flow<GameDownloadEvent> = flow {
+    ): Flow<GameDownloadEvent> = channelFlow {
         val validationError = validate(release)
         if (validationError != null) {
-            emit(GameDownloadEvent.Failed(validationError))
-            return@flow
+            send(GameDownloadEvent.Failed(validationError))
+            return@channelFlow
         }
 
         withContext(Dispatchers.IO) {
             val destination = DocumentFile.fromTreeUri(context, destinationTreeUri)
             if (destination == null || !destination.isDirectory || !destination.canWrite()) {
-                emit(GameDownloadEvent.Failed("The selected destination folder is not writable."))
+                send(GameDownloadEvent.Failed("The selected destination folder is not writable."))
                 return@withContext
             }
             if (destination.findFile(release.fileName) != null) {
@@ -105,7 +105,7 @@ class VerifiedGameDownloader(private val context: Context) {
                             }
                             digest.update(buffer, 0, count)
                             output.write(buffer, 0, count)
-                            emit(GameDownloadEvent.Progress(downloaded, totalBytes))
+                            send(GameDownloadEvent.Progress(downloaded, totalBytes))
                         }
                     }
                     output.flush()
@@ -120,7 +120,7 @@ class VerifiedGameDownloader(private val context: Context) {
                     throw IllegalStateException("Checksum passed, but Android could not finalize the downloaded file.")
                 }
                 partial = null
-                emit(GameDownloadEvent.Complete(release.fileName, actualHash, downloaded))
+                send(GameDownloadEvent.Complete(release.fileName, actualHash, downloaded))
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
