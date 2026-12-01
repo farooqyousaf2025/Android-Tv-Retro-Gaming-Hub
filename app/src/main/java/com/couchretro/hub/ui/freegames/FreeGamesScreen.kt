@@ -2,6 +2,8 @@ package com.couchretro.hub.ui.freegames
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,22 +15,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
-import com.couchretro.hub.R
+import com.couchretro.hub.data.remote.GameDownloadEvent
+import com.couchretro.hub.data.remote.VerifiedGameDownloader
+import kotlinx.coroutines.launch
 
 private data class GameSource(
     val name: String,
@@ -70,10 +74,29 @@ private val sources = listOf(
 )
 
 @Composable
-fun FreeGamesScreen(onBack: () -> Unit) {
+fun FreeGamesScreen(
+    onBack: () -> Unit,
+    onAddDownloadedFolder: (Uri) -> Unit,
+) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val downloader = remember { VerifiedGameDownloader(context.applicationContext) }
     var selectedSource by remember { mutableStateOf<GameSource?>(null) }
     var openError by remember { mutableStateOf(false) }
+    var destinationTreeUri by remember { mutableStateOf<Uri?>(null) }
+    var downloadStatus by remember { mutableStateOf("No approved releases are currently published in the catalogue.") }
+    var downloading by remember { mutableStateOf(false) }
+
+    val folderPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+            destinationTreeUri = uri
+            downloadStatus = "Download folder selected. It will be added to your library after a verified game is downloaded."
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().background(Color(0xFF101522)).padding(horizontal = 28.dp, vertical = 22.dp),
@@ -91,11 +114,42 @@ fun FreeGamesScreen(onBack: () -> Unit) {
         }
 
         Text(
-            "No game files are bundled with CouchRetro. Direct downloads will be enabled only for individual releases with a verified redistribution license and a checked download source.",
+            "No game files are bundled with CouchRetro. Only individual releases with verified redistribution rights and a checked binary checksum can be downloaded.",
             color = Color(0xFFFFD38A),
             fontSize = 13.sp,
             modifier = Modifier.fillMaxWidth().background(Color(0xFF292318), RoundedCornerShape(10.dp)).padding(12.dp),
         )
+
+        Column(
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF1B2433), RoundedCornerShape(12.dp)).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Download destination", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(
+                destinationTreeUri?.let { "Selected folder: ${it.lastPathSegment ?: it}" } ?: "Choose a folder where verified game files may be saved.",
+                color = Color(0xFFD0D7E2), fontSize = 13.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = { folderPicker.launch(destinationTreeUri) }) { Text("Choose folder") }
+                Button(
+                    onClick = { destinationTreeUri = null; downloadStatus = "Choose a folder before downloading." },
+                    enabled = destinationTreeUri != null && !downloading,
+                ) { Text("Clear folder") }
+            }
+            Text(downloadStatus, color = Color(0xFF8EC5FF), fontSize = 12.sp)
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF1B2433), RoundedCornerShape(12.dp)).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text("Approved releases", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "The catalogue is intentionally empty until specific game binaries have documented redistribution permission, a reviewed HTTPS host, and a verified SHA-256 checksum. A free listing or emulator licence is not enough.",
+                color = Color(0xFFD0D7E2), fontSize = 13.sp,
+            )
+            Text("0 verified releases available", color = Color(0xFFFFD38A), fontSize = 13.sp)
+        }
 
         LazyColumn(
             contentPadding = PaddingValues(bottom = 24.dp),
