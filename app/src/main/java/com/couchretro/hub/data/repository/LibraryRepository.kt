@@ -102,6 +102,10 @@ class LibraryRepository(
         gameDao.updateFavorite(uri, favorite)
     }
 
+    suspend fun recordGameLaunch(uri: String) {
+        gameDao.recordLaunch(uri, System.currentTimeMillis())
+    }
+
     suspend fun recordPlaySession(uri: String, durationMillis: Long) {
         gameDao.recordPlaySession(
             uri = uri,
