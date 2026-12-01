@@ -109,8 +109,8 @@ Acceptance: A scan can be interrupted or encounter inaccessible files without co
 
 ## Current baseline observations
 - The project already has Android TV launcher support, Compose TV screens, Room persistence, SAF folder selection, ROM scanning/name parsing, favorites, recent-game shelves, and metadata artwork lookup.
-- The library screen currently exposes All, Favorites, and Recently Played filters; global search and sort controls are not present in the reviewed screen.
+- The library screen now includes title/filename search, All/Favorites/Recently Played filters, and sorting by name, recently added, recently played, and file size.
 - Emulator selection is currently based on a fixed preferred emulator for each console, with hard-coded package/activity candidates.
-- The ViewModel currently records a successful launch with a duration of zero milliseconds. This updates the recent-play timestamp but does not measure actual play time.
+- Successful emulator launches now update the last-played timestamp without creating a false zero-duration play session. Measured play-time tracking remains deferred until a reliable external-emulator return/session mechanism is implemented.
 - The metadata scraper currently looks up Libretro thumbnail artwork; game descriptions are not populated by that scraper.
 - The Android application source from `Games.zip` is now extracted at the repository root; the original archive is retained in the repository alongside this roadmap and README.
