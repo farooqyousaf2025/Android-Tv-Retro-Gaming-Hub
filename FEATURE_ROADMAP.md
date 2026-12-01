@@ -51,3 +51,12 @@ A remote-first Android TV gaming frontend for a user's own legally obtained retr
 - Sideloading may fail because of CPU architecture, Android version, graphics capabilities, input support, or Roblox compatibility checks.
 - Phone casting and PC HDMI are external-device workarounds, not native CouchRetro streaming features.
 - Physical TV testing is required before claiming Roblox compatibility.
+
+
+## Free Games Library - current implementation
+- Added a remote-first Free Games Library screen reachable from the home screen.
+- Added source directory cards for PDROMS, Libretro, Nostalgia Lab, and itch.io.
+- Added per-provider licensing and integration notes, including explicit warnings about content that is metadata-only or has non-commercial/unclear licensing.
+- The current screen opens original provider pages; it does not scrape feeds, mirror downloads, or claim to offer in-app game downloads.
+- **Direct-download catalogue remains gated:** no game is currently approved for direct in-app download. Each release must have verified redistribution rights, a permitted download endpoint, and integrity metadata before being listed.
+- No ROMs, BIOS files, firmware, or commercial game assets were added to the repository.
