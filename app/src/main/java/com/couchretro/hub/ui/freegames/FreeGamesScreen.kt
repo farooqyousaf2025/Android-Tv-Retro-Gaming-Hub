@@ -33,6 +33,8 @@ import androidx.tv.material3.Text
 import com.couchretro.hub.data.remote.GameDownloadEvent
 import com.couchretro.hub.data.remote.VerifiedGameCatalog
 import com.couchretro.hub.data.remote.VerifiedGameDownloader
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private data class GameSource(
@@ -87,6 +89,7 @@ fun FreeGamesScreen(
     var destinationTreeUri by remember { mutableStateOf<Uri?>(null) }
     var downloadStatus by remember { mutableStateOf("No approved releases are currently published in the catalogue.") }
     var downloading by remember { mutableStateOf(false) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
 
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
@@ -136,6 +139,9 @@ fun FreeGamesScreen(
                     onClick = { destinationTreeUri = null; downloadStatus = "Choose a folder before downloading." },
                     enabled = destinationTreeUri != null && !downloading,
                 ) { Text("Clear folder") }
+                if (downloading) {
+                    Button(onClick = { downloadJob?.cancel() }) { Text("Cancel download") }
+                }
             }
             Text(downloadStatus, color = Color(0xFF8EC5FF), fontSize = 12.sp)
         }
@@ -172,25 +178,30 @@ fun FreeGamesScreen(
                             val folderUri = destinationTreeUri ?: return@Button
                             downloading = true
                             downloadStatus = "Starting ${release.title}…"
-                            scope.launch {
-                                downloader.download(release, folderUri).collect { event ->
-                                    when (event) {
-                                        is GameDownloadEvent.Progress -> {
-                                            val total = event.totalBytes?.let { " / $it bytes" } ?: " bytes"
-                                            downloadStatus = "Downloaded ${event.bytesDownloaded}$total"
-                                        }
-                                        is GameDownloadEvent.Failed -> {
-                                            downloading = false
-                                            downloadStatus = event.reason
-                                        }
-                                        is GameDownloadEvent.Complete -> {
-                                            downloading = false
-                                            downloadStatus = "${event.fileName} verified (SHA-256) and saved. Adding folder to your CouchRetro library…"
-                                            onAddDownloadedFolder(folderUri)
+                            downloadJob = scope.launch {
+                                try {
+                                    downloader.download(release, folderUri).collect { event ->
+                                        when (event) {
+                                            is GameDownloadEvent.Progress -> {
+                                                val total = event.totalBytes?.let { " / $it bytes" } ?: " bytes"
+                                                downloadStatus = "Downloaded ${event.bytesDownloaded}$total"
+                                            }
+                                            is GameDownloadEvent.Failed -> {
+                                                downloadStatus = "${event.reason} You can retry after correcting the issue."
+                                            }
+                                            is GameDownloadEvent.Complete -> {
+                                                downloadStatus = "${event.fileName} verified (SHA-256) and saved. Adding folder to your CouchRetro library…"
+                                                onAddDownloadedFolder(folderUri)
+                                            }
                                         }
                                     }
+                                } catch (cancelled: CancellationException) {
+                                    downloadStatus = "Download cancelled. Any incomplete temporary file is cleaned up."
+                                    throw cancelled
+                                } finally {
+                                    downloading = false
+                                    downloadJob = null
                                 }
-                                downloading = false
                             }
                         },
                     ) { Text(if (downloading) "Downloading…" else "Download and verify") }
