@@ -56,7 +56,7 @@ internal object GameReleaseValidator {
     fun validate(release: VerifiedGameRelease): String? {
         if (release.id.isBlank() || release.title.isBlank() || release.platform.isBlank() ||
             release.developerName.isBlank() || release.reviewedBy.isBlank() ||
-            !Regex("^\\\\d{4}-\\\\d{2}-\\\\d{2}$").matches(release.reviewedOn)
+            !Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$").matches(release.reviewedOn)
         ) {
             return "Release metadata is incomplete."
         }
