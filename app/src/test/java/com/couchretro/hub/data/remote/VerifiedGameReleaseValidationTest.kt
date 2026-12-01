@@ -12,6 +12,14 @@ class VerifiedGameReleaseValidationTest {
     }
 
     @Test
+    fun officialSourceAndReviewAuditFieldsAreMandatory() {
+        assertNotNull(GameReleaseValidator.validate(validRelease().copy(sourcePageUrl = "http://example.org/game")))
+        assertNotNull(GameReleaseValidator.validate(validRelease().copy(developerName = " ")))
+        assertNotNull(GameReleaseValidator.validate(validRelease().copy(reviewedBy = " ")))
+        assertNotNull(GameReleaseValidator.validate(validRelease().copy(reviewedOn = "yesterday")))
+    }
+
+    @Test
     fun redistributionPermissionIsMandatory() {
         val release = validRelease().copy(redistributionAllowed = false)
         assertNotNull(GameReleaseValidator.validate(release))
@@ -66,6 +74,10 @@ class VerifiedGameReleaseValidationTest {
         id = "test-homebrew",
         title = "Test Homebrew",
         platform = "Test Console",
+        developerName = "Test Developer",
+        sourcePageUrl = "https://example.org/game",
+        reviewedOn = "2026-12-01",
+        reviewedBy = "CouchRetro maintainer",
         fileName = "test-homebrew.rom",
         downloadUrl = "https://downloads.example.org/test-homebrew.rom",
         sha256 = "a".repeat(64),
