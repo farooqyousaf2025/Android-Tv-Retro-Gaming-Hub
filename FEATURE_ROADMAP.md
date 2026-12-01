@@ -58,5 +58,6 @@ A remote-first Android TV gaming frontend for a user's own legally obtained retr
 - Added source directory cards for PDROMS, Libretro, Nostalgia Lab, and itch.io.
 - Added per-provider licensing and integration notes, including explicit warnings about content that is metadata-only or has non-commercial/unclear licensing.
 - The current screen opens original provider pages; it does not scrape feeds, mirror downloads, or claim to offer in-app game downloads.
-- **Direct-download catalogue remains gated:** no game is currently approved for direct in-app download. Each release must have verified redistribution rights, a permitted download endpoint, and integrity metadata before being listed.
+- Added SAF destination-folder selection, release-card download controls, progress/error reporting, HTTPS host allowlisting, redirect validation, 512 MB size cap, SHA-256 verification, temporary-file cleanup, and automatic folder registration/rescan after a completed download.
+- **Direct-download catalogue remains gated:** the catalogue is intentionally empty until a game has verified redistribution rights, a permitted download endpoint, and a reviewed binary checksum. The UI and download pipeline are connected, but there are no approved titles yet.
 - No ROMs, BIOS files, firmware, or commercial game assets were added to the repository.
