@@ -17,6 +17,7 @@ import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.ui.common.GameDetailsDialog
 import com.couchretro.hub.ui.common.MessageBanner
 import com.couchretro.hub.ui.common.ScanDialog
+import com.couchretro.hub.ui.freegames.FreeGamesScreen
 import com.couchretro.hub.ui.home.HomeScreen
 import com.couchretro.hub.ui.library.LibraryScreen
 import com.couchretro.hub.ui.theme.Background
@@ -27,31 +28,23 @@ fun CouchRetroApp(viewModel: AppViewModel) {
     val navController = rememberNavController()
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Background),
+        modifier = Modifier.fillMaxSize().background(Background),
     ) {
-        NavHost(
-            navController = navController,
-            startDestination = "home",
-        ) {
+        NavHost(navController = navController, startDestination = "home") {
             composable("home") {
                 HomeScreen(
                     viewModel = viewModel,
                     uiState = uiState,
-                    onConsoleClick = { console ->
-                        navController.navigate("library/${console.id}")
-                    },
+                    onConsoleClick = { console -> navController.navigate("library/${console.id}") },
+                    onFreeGamesClick = { navController.navigate("free-games") },
                 )
             }
-
+            composable("free-games") {
+                FreeGamesScreen(onBack = { navController.popBackStack() })
+            }
             composable(
                 route = "library/{consoleId}",
-                arguments = listOf(
-                    navArgument("consoleId") {
-                        type = NavType.StringType
-                    },
-                ),
+                arguments = listOf(navArgument("consoleId") { type = NavType.StringType }),
             ) { entry ->
                 val consoleId = entry.arguments?.getString("consoleId")
                 val console = Console.fromId(consoleId.orEmpty()) ?: Console.NES
@@ -71,23 +64,15 @@ fun CouchRetroApp(viewModel: AppViewModel) {
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
-
         uiState.scanProgress?.let { progress ->
-            ScanDialog(
-                progress = progress,
-                onCancel = viewModel::cancelScan,
-            )
+            ScanDialog(progress = progress, onCancel = viewModel::cancelScan)
         }
-
         uiState.selectedGame?.let { game ->
             GameDetailsDialog(
                 game = game,
                 installedEmulators = uiState.installedEmulators,
                 onDismiss = viewModel::dismissGame,
-                onPlay = {
-                    viewModel.launchGame(game)
-                    viewModel.dismissGame()
-                },
+                onPlay = { viewModel.launchGame(game); viewModel.dismissGame() },
                 onToggleFavorite = { viewModel.toggleFavorite(game) },
             )
         }
