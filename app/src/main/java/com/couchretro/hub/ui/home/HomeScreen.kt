@@ -128,6 +128,7 @@ fun HomeScreen(
             if (uiState.games.isEmpty()) {
                 EmptyLibrary(
                     onAddGames = { addFolderLauncher.launch(null) },
+                    onScanDevice = viewModel::scanDeviceStorage,
                     modifier = Modifier.weight(1f),
                 )
             } else {
