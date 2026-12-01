@@ -151,6 +151,19 @@ fun HomeScreen(
                         }
                     }
 
+                    val recentlyAdded = uiState.games
+                        .sortedByDescending { it.addedAt }
+                        .take(12)
+                    if (recentlyAdded.isNotEmpty()) {
+                        item {
+                            GameShelf(
+                                title = stringResource(R.string.recently_added),
+                                games = recentlyAdded,
+                                onGameClick = viewModel::showGame,
+                            )
+                        }
+                    }
+
                     item {
                         SectionHeader(title = stringResource(R.string.consoles))
                         LazyRow(
