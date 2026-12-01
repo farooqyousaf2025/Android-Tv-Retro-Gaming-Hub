@@ -1,0 +1,207 @@
+package com.couchretro.hub.data.remote
+
+import android.content.Context
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+/**
+ * A release may enter the downloadable catalogue only after its redistribution
+ * permission and the exact binary checksum have been reviewed.
+ *
+ * This model deliberately requires explicit permission evidence; a free price,
+ * an emulator/core licence, or a metadata listing is not sufficient.
+ */
+data class VerifiedGameRelease(
+    val id: String,
+    val title: String,
+    val platform: String,
+    val fileName: String,
+    val downloadUrl: String,
+    val sha256: String,
+    val licenseName: String,
+    val licenseEvidenceUrl: String,
+    val redistributionAllowed: Boolean,
+    val approvedDownloadHosts: Set<String>,
+)
+
+sealed interface GameDownloadEvent {
+    data class Progress(val bytesDownloaded: Long, val totalBytes: Long?) : GameDownloadEvent
+    data class Complete(val fileName: String, val sha256: String, val bytesDownloaded: Long) : GameDownloadEvent
+    data class Failed(val reason: String) : GameDownloadEvent
+}
+
+/**
+ * Downloads only an explicitly approved release into a user-selected SAF folder.
+ * The file is staged as .part and is renamed only after its SHA-256 matches.
+ */
+class VerifiedGameDownloader(private val context: Context) {
+
+    fun download(
+        release: VerifiedGameRelease,
+        destinationTreeUri: Uri,
+    ): Flow<GameDownloadEvent> = flow {
+        val validationError = validate(release)
+        if (validationError != null) {
+            emit(GameDownloadEvent.Failed(validationError))
+            return@flow
+        }
+
+        withContext(Dispatchers.IO) {
+            val destination = DocumentFile.fromTreeUri(context, destinationTreeUri)
+            if (destination == null || !destination.isDirectory || !destination.canWrite()) {
+                emit(GameDownloadEvent.Failed("The selected destination folder is not writable."))
+                return@withContext
+            }
+            if (destination.findFile(release.fileName) != null) {
+                emit(GameDownloadEvent.Failed("A file with this name already exists. Rename or remove it before downloading."))
+                return@withContext
+            }
+
+            val partialName = "${release.fileName}.part"
+            if (destination.findFile(partialName) != null) {
+                emit(GameDownloadEvent.Failed("A previous partial download exists. Remove it before retrying."))
+                return@withContext
+            }
+
+            var partial: DocumentFile? = null
+            var connection: HttpURLConnection? = null
+            try {
+                val response = openApprovedConnection(release)
+                connection = response
+                val status = response.responseCode
+                if (status !in 200..299) {
+                    throw IllegalStateException("Download server returned HTTP $status.")
+                }
+
+                val totalBytes = response.contentLengthLong.takeIf { it >= 0L }
+                if (totalBytes != null && totalBytes > MAX_DOWNLOAD_BYTES) {
+                    throw IllegalStateException("This release exceeds the 512 MB download limit.")
+                }
+
+                partial = destination.createFile("application/octet-stream", partialName)
+                    ?: throw IllegalStateException("Could not create a temporary file in the selected folder.")
+
+                val digest = MessageDigest.getInstance("SHA-256")
+                var downloaded = 0L
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                context.contentResolver.openOutputStream(partial.uri, "w")?.use { output ->
+                    response.inputStream.use { input ->
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            downloaded += count
+                            if (downloaded > MAX_DOWNLOAD_BYTES) {
+                                throw IllegalStateException("This release exceeds the 512 MB download limit.")
+                            }
+                            digest.update(buffer, 0, count)
+                            output.write(buffer, 0, count)
+                            emit(GameDownloadEvent.Progress(downloaded, totalBytes))
+                        }
+                    }
+                    output.flush()
+                } ?: throw IllegalStateException("Could not write to the selected folder.")
+
+                val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actualHash.equals(release.sha256, ignoreCase = true)) {
+                    throw IllegalStateException("SHA-256 verification failed. The downloaded file was discarded.")
+                }
+
+                if (!partial.renameTo(release.fileName)) {
+                    throw IllegalStateException("Checksum passed, but Android could not finalize the downloaded file.")
+                }
+                partial = null
+                emit(GameDownloadEvent.Complete(release.fileName, actualHash, downloaded))
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                emit(GameDownloadEvent.Failed(error.message ?: "Download failed."))
+            } finally {
+                connection?.disconnect()
+                partial?.delete()
+            }
+        }
+    }
+
+    private fun validate(release: VerifiedGameRelease): String? {
+        if (release.id.isBlank() || release.title.isBlank() || release.platform.isBlank()) {
+            return "Release metadata is incomplete."
+        }
+        if (!release.redistributionAllowed || release.licenseName.isBlank()) {
+            return "This release has no verified redistribution permission."
+        }
+        if (!isHttps(release.licenseEvidenceUrl)) {
+            return "A public HTTPS licence/evidence URL is required."
+        }
+        if (!SHA256.matches(release.sha256)) {
+            return "The release must provide a valid 64-character SHA-256 checksum."
+        }
+        if (!SAFE_FILE_NAME.matches(release.fileName) || release.fileName.endsWith(".part", true)) {
+            return "The release filename is not allowed."
+        }
+        if (release.approvedDownloadHosts.isEmpty()) {
+            return "At least one reviewed download host is required."
+        }
+        val uri = runCatching { Uri.parse(release.downloadUrl) }.getOrNull()
+            ?: return "The download URL is invalid."
+        if (uri.scheme != "https" || uri.host.isNullOrBlank()) {
+            return "Only HTTPS download URLs are supported."
+        }
+        if (uri.host!!.lowercase() !in release.approvedDownloadHosts.map { it.lowercase() }.toSet()) {
+            return "The download host is not in the release's approved host list."
+        }
+        return null
+    }
+
+    private fun openApprovedConnection(release: VerifiedGameRelease): HttpURLConnection {
+        val approvedHosts = release.approvedDownloadHosts.map { it.lowercase() }.toSet()
+        var current = URL(release.downloadUrl)
+        repeat(MAX_REDIRECTS + 1) { redirectCount ->
+            if (current.protocol != "https" || current.host.lowercase() !in approvedHosts) {
+                throw IllegalStateException("The download redirected to an unapproved host.")
+            }
+            val connection = (current.openConnection() as HttpURLConnection).apply {
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                instanceFollowRedirects = false
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "CouchRetro/0.1")
+            }
+            val status = connection.responseCode
+            if (status in REDIRECT_CODES) {
+                val location = connection.getHeaderField("Location")
+                connection.disconnect()
+                if (location.isNullOrBlank() || redirectCount == MAX_REDIRECTS) {
+                    throw IllegalStateException("The download redirect chain is invalid or too long.")
+                }
+                current = URL(current, location)
+            } else {
+                return connection
+            }
+        }
+        throw IllegalStateException("The download redirect chain is invalid.")
+    }
+
+    private fun isHttps(value: String): Boolean =
+        runCatching { Uri.parse(value).let { it.scheme == "https" && !it.host.isNullOrBlank() } }
+            .getOrDefault(false)
+
+    private companion object {
+        const val MAX_DOWNLOAD_BYTES = 512L * 1024L * 1024L
+        const val CONNECT_TIMEOUT_MS = 15_000
+        const val READ_TIMEOUT_MS = 30_000
+        const val MAX_REDIRECTS = 5
+        val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+        val SHA256 = Regex("^[a-fA-F0-9]{64}$")
+        val SAFE_FILE_NAME = Regex("^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$")
+    }
+}
