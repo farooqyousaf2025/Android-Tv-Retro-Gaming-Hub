@@ -1,8 +1,6 @@
 package com.couchretro.hub.data.local
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -47,6 +45,9 @@ interface GameDao {
         releaseYear: Int?,
         updatedAt: Long,
     )
+
+    @Query("UPDATE games SET lastPlayedAt = :playedAt WHERE uri = :uri")
+    suspend fun recordLaunch(uri: String, playedAt: Long)
 
     @Query(
         "UPDATE games SET lastPlayedAt = :playedAt, " +
