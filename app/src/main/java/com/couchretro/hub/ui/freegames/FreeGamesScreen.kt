@@ -171,7 +171,11 @@ fun FreeGamesScreen(
                 ) {
                     Text(release.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                     Text(release.platform, color = Color(0xFFD0D7E2), fontSize = 13.sp)
+                    Text("Developer: ${release.developerName}", color = Color(0xFFD0D7E2), fontSize = 12.sp)
+                    Text("Official source: ${release.sourcePageUrl}", color = Color(0xFF8EC5FF), fontSize = 11.sp)
                     Text("Licence: ${release.licenseName}", color = Color(0xFF8EC5FF), fontSize = 12.sp)
+                    Text("Rights evidence: ${release.licenseEvidenceUrl}", color = Color(0xFF8EC5FF), fontSize = 11.sp)
+                    Text("Reviewed: ${release.reviewedOn} by ${release.reviewedBy}", color = Color(0xFFADB8C8), fontSize = 11.sp)
                     Button(
                         enabled = !downloading && destinationTreeUri != null,
                         onClick = {
