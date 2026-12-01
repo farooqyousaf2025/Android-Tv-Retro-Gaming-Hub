@@ -1,14 +1,15 @@
-# CouchRetro — Android TV Retro Gaming Hub
+# CouchRetro - Android TV Gaming Hub
 
-CouchRetro is an Android TV-focused frontend for organizing a user's legally obtained retro game library and launching compatible installed emulators.
+CouchRetro is an Android TV-focused frontend for organizing a user's legally obtained retro game library and launching compatible installed emulators. It also provides a launcher entry for the official Roblox Android application when available.
 
-## Technology baseline
+## Technology
 - Kotlin and Jetpack Compose for TV
 - Android TV launcher support
 - Room database for game and folder library data
 - Storage Access Framework folder selection and ROM scanning
 - Console detection and ROM filename parsing
-- Emulator launch integration targeting RetroArch, DuckStation, PPSSPP, and Dolphin
+- Emulator launch integration targeting supported installed emulator applications
+- Official Roblox app detection and external launch shortcut
 
 ## Requirements
 - Android Studio with Android SDK Platform 35
@@ -16,10 +17,13 @@ CouchRetro is an Android TV-focused frontend for organizing a user's legally obt
 - Android TV device or emulator, API 26 or newer
 
 ## Build
-Open this project in Android Studio, allow Gradle sync, then run the `app` configuration. From a terminal with the Android SDK configured, run `./gradlew assembleDebug` (Windows: `gradlew.bat assembleDebug`).
+Open this project in Android Studio, allow Gradle sync, then run the app configuration. From a terminal with the Android SDK configured, run ./gradlew assembleDebug (Windows: gradlew.bat assembleDebug).
+
+## Roblox compatibility
+CouchRetro does not embed Roblox or bypass Roblox/Google Play device restrictions. If the official app is installed and exposes a launch activity, CouchRetro can open it. If it is not detected, CouchRetro offers its Google Play listing and compatibility guidance. A TV may still be unsupported even if an APK can be sideloaded. Phone/tablet casting or connecting a compatible PC over HDMI are external alternatives, not CouchRetro-native streaming features.
 
 ## ROMs and BIOS files
-This repository is intended for application source code only. It does not distribute commercial game ROMs, BIOS files, firmware, or copyrighted artwork. Add only files you have the legal right to use through the app's folder picker.
+This repository contains application source code only. It does not distribute commercial game ROMs, BIOS files, firmware, or copyrighted artwork. Add only files you have the legal right to use through the app's folder picker.
 
-## Status
-Active development baseline. Build verification, Android TV remote-navigation QA, emulator compatibility testing, and release signing are required before production release.
+## Build verification
+GitHub Actions runs unit tests, assembles the debug APK, and uploads the APK as a 14-day artifact after a successful build. Physical Android TV, D-pad, emulator compatibility, and Roblox device testing are still required before production release.
