@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   emulator-smoke:
-    name: Build, install and launch on Android 15 emulator
+    name: Build, install and launch on Android 15 phone emulator
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -36,7 +36,7 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
-      - name: Install and launch CouchRetro in emulator
+      - name: Install and launch CouchRetro in phone emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -51,7 +51,7 @@ jobs:
             adb shell monkey -p com.couchretro.hub 1
             for attempt in $(seq 1 20); do
               if adb shell pidof com.couchretro.hub >/dev/null 2>&1; then
-                echo "CouchRetro process is running."
+                echo "CouchRetro process is running on the phone emulator."
                 adb shell dumpsys activity activities | grep -m 1 "com.couchretro.hub"
                 exit 0
               fi
@@ -60,3 +60,63 @@ jobs:
             echo "CouchRetro did not remain running after launch."
             adb logcat -d -t 1500
             exit 1
+
+  android-tv-smoke:
+    name: Build, install and launch on Android TV emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Build debug APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+
+      - name: Install and launch CouchRetro on Android TV
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell am force-stop com.couchretro.hub
+            adb shell monkey -p com.couchretro.hub 1
+            for attempt in $(seq 1 30); do
+              if adb shell pidof com.couchretro.hub >/dev/null 2>&1; then
+                echo "CouchRetro process is running on the Android TV emulator."
+                adb shell input keyevent KEYCODE_DPAD_RIGHT
+                adb shell input keyevent KEYCODE_DPAD_DOWN
+                adb shell input keyevent KEYCODE_DPAD_LEFT
+                adb shell input keyevent KEYCODE_DPAD_UP
+                adb shell dumpsys activity activities | grep -m 1 "com.couchretro.hub"
+                adb exec-out screencap -p > android-tv-emulator.png
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "CouchRetro did not remain running after launch on Android TV."
+            adb logcat -d -t 2000
+            exit 1
+
+      - name: Upload Android TV emulator screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: couchretro-android-tv-emulator-screenshot
+          path: android-tv-emulator.png
+          if-no-files-found: ignore
