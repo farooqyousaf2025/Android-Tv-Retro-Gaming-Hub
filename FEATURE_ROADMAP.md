@@ -113,4 +113,4 @@ Acceptance: A scan can be interrupted or encounter inaccessible files without co
 - Emulator selection is currently based on a fixed preferred emulator for each console, with hard-coded package/activity candidates.
 - The ViewModel currently records a successful launch with a duration of zero milliseconds. This updates the recent-play timestamp but does not measure actual play time.
 - The metadata scraper currently looks up Libretro thumbnail artwork; game descriptions are not populated by that scraper.
-- The repository currently contains this roadmap and a README only; the Android application source still needs to be published before code implementation can proceed directly against the GitHub repository.
+- The Android application source from `Games.zip` is now extracted at the repository root; the original archive is retained in the repository alongside this roadmap and README.
