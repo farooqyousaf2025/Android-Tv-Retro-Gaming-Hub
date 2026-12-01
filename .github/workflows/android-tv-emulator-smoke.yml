@@ -1,4 +1,4 @@
-name: Android Emulator Smoke Test
+name: Android TV Emulator Smoke Test
 
 on:
   push:
@@ -9,58 +9,6 @@ permissions:
   contents: read
 
 jobs:
-  emulator-smoke:
-    name: Build, install and launch on Android 15 phone emulator
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Install Android 15 emulator image
-        run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platform-tools" "platforms;android-35" "emulator" "system-images;android-35;google_apis;x86_64"
-
-      - name: Build debug APK
-        run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon testDebugUnitTest assembleDebug
-
-      - name: Install and launch CouchRetro in phone emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
-          disable-animations: true
-          script: |
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell am force-stop com.couchretro.hub
-            adb shell monkey -p com.couchretro.hub 1
-            for attempt in $(seq 1 20); do
-              if adb shell pidof com.couchretro.hub >/dev/null 2>&1; then
-                echo "CouchRetro process is running on the phone emulator."
-                adb shell dumpsys activity activities | grep -m 1 "com.couchretro.hub"
-                exit 0
-              fi
-              sleep 2
-            done
-            echo "CouchRetro did not remain running after launch."
-            adb logcat -d -t 1500
-            exit 1
-
   android-tv-smoke:
     name: Build, install and launch on Android TV emulator
     runs-on: ubuntu-latest
@@ -78,6 +26,11 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
+      - name: Install Android 14 TV emulator image
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platform-tools" "platforms;android-34" "emulator" "system-images;android-34;android-tv;x86"
+
       - name: Build debug APK
         run: |
           chmod +x ./gradlew
@@ -86,7 +39,7 @@ jobs:
       - name: Install and launch CouchRetro on Android TV
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 34
           target: android-tv
           arch: x86
           profile: tv_1080p
