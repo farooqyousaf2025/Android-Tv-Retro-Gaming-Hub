@@ -12,7 +12,7 @@ jobs:
   android-tv-smoke:
     name: Build, install and launch on Android TV emulator
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -23,6 +23,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # GitHub-hosted Linux runners expose KVM for hardware-accelerated
+      # Android emulation. Configure device permissions before starting AVD.
+      - name: Enable KVM permissions
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::KVM device /dev/kvm is not available on this runner."
+            exit 1
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 0666 /dev/kvm
+          ls -l /dev/kvm
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
@@ -30,11 +44,16 @@ jobs:
         run: |
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platform-tools" "platforms;android-34" "emulator" "system-images;android-34;android-tv;x86"
+          echo "Installed TV system image:"
+          sdkmanager --list_installed | grep -E 'android-34|platform-tools|emulator' || true
+          emulator -accel-check
 
-      - name: Build debug APK
+      - name: Build debug APK and run unit tests
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleDebug
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
 
       - name: Install and launch CouchRetro on Android TV
         uses: reactivecircus/android-emulator-runner@v2
@@ -43,9 +62,28 @@ jobs:
           target: android-tv
           arch: x86
           profile: tv_1080p
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 900
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -no-snapshot-save -gpu swiftshader_indirect -camera-back none
           disable-animations: true
           script: |
+            set -euxo pipefail
+            adb devices -l
+            adb wait-for-device
+            for attempt in $(seq 1 90); do
+              booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$booted" = "1" ]; then
+                break
+              fi
+              sleep 2
+            done
+            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+            adb shell settings put global window_animation_scale 0
+            adb shell settings put global transition_animation_scale 0
+            adb shell settings put global animator_duration_scale 0
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell am force-stop com.couchretro.hub
             adb shell monkey -p com.couchretro.hub 1
@@ -58,6 +96,7 @@ jobs:
                 adb shell input keyevent KEYCODE_DPAD_UP
                 adb shell dumpsys activity activities | grep -m 1 "com.couchretro.hub"
                 adb exec-out screencap -p > android-tv-emulator.png
+                test -s android-tv-emulator.png
                 exit 0
               fi
               sleep 2
@@ -66,10 +105,19 @@ jobs:
             adb logcat -d -t 2000
             exit 1
 
-      - name: Upload Android TV emulator screenshot
+      - name: Collect emulator diagnostics on failure
+        if: failure()
+        run: |
+          adb devices -l || true
+          adb logcat -d -t 3000 || true
+          ls -la "$ANDROID_AVD_HOME" || true
+          ls -la /dev/kvm || true
+
+      - name: Upload Android TV emulator screenshot and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: couchretro-android-tv-emulator-screenshot
-          path: android-tv-emulator.png
+          name: couchretro-android-tv-emulator-evidence
+          path: |
+            android-tv-emulator.png
           if-no-files-found: ignore
