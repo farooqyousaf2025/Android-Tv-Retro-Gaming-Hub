@@ -44,6 +44,6 @@ Provider limitations:
 No commercial ROMs, BIOS files, firmware, or unverified game assets are bundled or redistributed.
 
 
-## Automated Android emulator smoke test
+## Automated Android TV emulator smoke test
 
-A separate manual GitHub Actions workflow is available at **Actions → Android Emulator Smoke Test → Run workflow**. It builds the debug APK, runs the JVM unit tests, starts a generic Android 15 (API 35) x86_64 emulator (Pixel 2 profile), installs CouchRetro, launches the app, and checks that the app process remains alive. This is a basic startup smoke test, not a substitute for testing on a physical Android TV or validating D-pad focus, remote-control behavior, emulator integrations, and TV-specific rendering.
+GitHub Actions runs a dedicated Android 14 (API 34) Android TV x86 emulator smoke test on pushes to `main` and via manual workflow dispatch. The workflow enables KVM permissions, verifies hardware-acceleration availability, builds the debug APK and runs JVM unit tests, then starts a 1080p TV-profile emulator with a 15-minute boot timeout. It installs CouchRetro, launches the package, sends D-pad key events, checks that the app process remains alive, and captures a screenshot artifact when startup succeeds. Failure diagnostics collect ADB and logcat output. This is CI emulator coverage, not a substitute for testing on a physical Android TV or validating every remote-control focus path, emulator integration, and TV-specific rendering behavior.
