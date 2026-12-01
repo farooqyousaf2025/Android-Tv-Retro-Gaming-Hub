@@ -33,7 +33,7 @@ GitHub Actions runs unit tests, assembles the debug APK, and uploads the APK as 
 
 The TV interface includes a Free Games Library source directory for PDROMS, Libretro, Nostalgia Lab, and itch.io. It provides source links and source-specific licensing notes. It does not scrape provider feeds or mirror provider files.
 
-**Direct-download status:** no titles are currently enabled for in-app downloading. A release is eligible only after its individual game code and assets have an explicit, verifiable redistribution license, the publisher/source permits direct downloading, and the download URL and SHA-256 checksum have been reviewed. "Free" or "freeware" alone is not treated as proof of redistribution permission.
+**Direct-download status:** the TV screen now includes SAF destination-folder selection, verified-release cards, download progress/error states, SHA-256-gated file finalization, and automatic folder registration/rescan after a completed download. The curated catalogue is intentionally empty until an individual game's code and assets have explicit, verifiable redistribution permission, the publisher/source permits direct downloading, and the download URL and SHA-256 checksum have been reviewed. "Free" or "freeware" alone is not proof of redistribution permission. Downloads are HTTPS-only, restricted to each release's reviewed host allowlist, limited to 512 MB, and staged as `.part` files until checksum verification succeeds.
 
 Provider limitations:
 - PDROMS warns that some fan games may lack explicit rights-holder permission and prohibits automated RSS/news republishing without prior written consent.
