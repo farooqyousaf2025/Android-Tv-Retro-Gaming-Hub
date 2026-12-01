@@ -62,13 +62,13 @@ class VerifiedGameDownloader(private val context: Context) {
                 return@withContext
             }
             if (destination.findFile(release.fileName) != null) {
-                emit(GameDownloadEvent.Failed("A file with this name already exists. Rename or remove it before downloading."))
+                send(GameDownloadEvent.Failed("A file with this name already exists. Rename or remove it before downloading."))
                 return@withContext
             }
 
             val partialName = "${release.fileName}.part"
             if (destination.findFile(partialName) != null) {
-                emit(GameDownloadEvent.Failed("A previous partial download exists. Remove it before retrying."))
+                send(GameDownloadEvent.Failed("A previous partial download exists. Remove it before retrying."))
                 return@withContext
             }
 
@@ -87,8 +87,9 @@ class VerifiedGameDownloader(private val context: Context) {
                     throw IllegalStateException("This release exceeds the 512 MB download limit.")
                 }
 
-                partial = destination.createFile("application/octet-stream", partialName)
+                val stagedFile = destination.createFile("application/octet-stream", partialName)
                     ?: throw IllegalStateException("Could not create a temporary file in the selected folder.")
+                partial = stagedFile
 
                 val digest = MessageDigest.getInstance("SHA-256")
                 var downloaded = 0L
@@ -116,7 +117,7 @@ class VerifiedGameDownloader(private val context: Context) {
                     throw IllegalStateException("SHA-256 verification failed. The downloaded file was discarded.")
                 }
 
-                if (!partial.renameTo(release.fileName)) {
+                if (!stagedFile.renameTo(release.fileName)) {
                     throw IllegalStateException("Checksum passed, but Android could not finalize the downloaded file.")
                 }
                 partial = null
@@ -124,7 +125,7 @@ class VerifiedGameDownloader(private val context: Context) {
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                emit(GameDownloadEvent.Failed(error.message ?: "Download failed."))
+                send(GameDownloadEvent.Failed(error.message ?: "Download failed."))
             } finally {
                 connection?.disconnect()
                 partial?.delete()
