@@ -17,6 +17,8 @@ class VerifiedGameReleaseValidationTest {
         assertNotNull(GameReleaseValidator.validate(validRelease().copy(developerName = " ")))
         assertNotNull(GameReleaseValidator.validate(validRelease().copy(reviewedBy = " ")))
         assertNotNull(GameReleaseValidator.validate(validRelease().copy(reviewedOn = "yesterday")))
+        assertNotNull(GameReleaseValidator.validate(validRelease().copy(reviewedOn = "2026-02-30")))
+        assertNotNull(GameReleaseValidator.validate(validRelease().copy(reviewedOn = "2026-2-3")))
     }
 
     @Test
@@ -29,6 +31,11 @@ class VerifiedGameReleaseValidationTest {
     fun publicHttpsLicenseEvidenceIsMandatory() {
         val release = validRelease().copy(licenseEvidenceUrl = "http://example.org/license")
         assertNotNull(GameReleaseValidator.validate(release))
+        assertNotNull(
+            GameReleaseValidator.validate(
+                validRelease().copy(licenseEvidenceUrl = "https://user@example.org/license"),
+            ),
+        )
     }
 
     @Test
@@ -47,6 +54,11 @@ class VerifiedGameReleaseValidationTest {
     fun onlyHttpsDownloadUrlsAreAccepted() {
         val release = validRelease().copy(downloadUrl = "http://downloads.example.org/game.rom")
         assertNotNull(GameReleaseValidator.validate(release))
+        assertNotNull(
+            GameReleaseValidator.validate(
+                validRelease().copy(downloadUrl = "https://user:password@downloads.example.org/game.rom"),
+            ),
+        )
     }
 
     @Test
