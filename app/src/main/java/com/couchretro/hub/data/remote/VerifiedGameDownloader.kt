@@ -13,6 +13,8 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 
 /**
  * A release may enter the downloadable catalogue only after its redistribution
@@ -56,9 +58,9 @@ internal object GameReleaseValidator {
     fun validate(release: VerifiedGameRelease): String? {
         if (release.id.isBlank() || release.title.isBlank() || release.platform.isBlank() ||
             release.developerName.isBlank() || release.reviewedBy.isBlank() ||
-            !Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$").matches(release.reviewedOn)
+            !isValidReviewDate(release.reviewedOn)
         ) {
-            return "Release metadata is incomplete."
+            return "Release metadata is incomplete or the review date is invalid."
         }
         if (!release.redistributionAllowed || release.licenseName.isBlank()) {
             return "This release has no verified redistribution permission."
@@ -81,8 +83,10 @@ internal object GameReleaseValidator {
         val uri = runCatching { URI(release.downloadUrl) }.getOrNull()
             ?: return "The download URL is invalid."
         val host = uri.host
-        if (!uri.scheme.equals("https", ignoreCase = true) || host.isNullOrBlank()) {
-            return "Only HTTPS download URLs are supported."
+        if (!uri.scheme.equals("https", ignoreCase = true) || host.isNullOrBlank() ||
+            uri.rawUserInfo != null || uri.rawFragment != null
+        ) {
+            return "Only valid HTTPS download URLs without embedded credentials or fragments are supported."
         }
         if (host.lowercase() !in release.approvedDownloadHosts.map { it.lowercase() }.toSet()) {
             return "The download host is not in the release's approved host list."
@@ -93,8 +97,16 @@ internal object GameReleaseValidator {
     private fun isHttps(value: String): Boolean =
         runCatching {
             val uri = URI(value)
-            uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
+            uri.isAbsolute && uri.scheme.equals("https", ignoreCase = true) &&
+                !uri.host.isNullOrBlank() && uri.rawUserInfo == null
         }.getOrDefault(false)
+
+    private fun isValidReviewDate(value: String): Boolean =
+        try {
+            LocalDate.parse(value).toString() == value
+        } catch (_: DateTimeParseException) {
+            false
+        }
 }
 
 /**
