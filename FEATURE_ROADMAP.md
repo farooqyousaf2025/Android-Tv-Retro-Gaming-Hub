@@ -9,12 +9,13 @@ A remote-first Android TV gaming frontend for a user's own legally obtained retr
 - SAF folder selection, ROM scanning, console detection, favorites, and recent-game shelves.
 - Library search by title/filename/platform and sorting by name, recently added, recently played, and file size.
 - Accurate launch history updates without recording a fake zero-duration play session.
+- Per-console and per-game emulator selection, filtered to installed emulators that support the console, with URI readability validation and actionable launch errors.
 - Roblox launcher tile: detects the official Android package, launches it separately when installed, and opens its Google Play listing when not detected.
 - Roblox TV compatibility help explains phone/tablet casting, PC via HDMI, and supported Android TV alternatives. It does not claim to bypass Roblox device restrictions.
 - GitHub Actions runs unit tests, assembles the debug APK, and uploads the APK artifact for 14 days after a successful build.
 
 ## Priority 0 - Reliability
-1. Emulator profiles per console, installed emulator selection, URI grant validation, and actionable launch errors.
+1. Emulator profiles per console, installed emulator selection, URI grant validation, and actionable launch errors. **(Implemented)**
 2. Storage scan resilience: revoked SAF permission recovery, partial scan reporting, cancellation, unreadable-file reporting, and missing-file reconciliation.
 3. Verify Roblox package visibility, launch behavior, and store availability on physical Android TV devices. Sideloading is user-managed and is not guaranteed or promoted as a compatibility bypass.
 

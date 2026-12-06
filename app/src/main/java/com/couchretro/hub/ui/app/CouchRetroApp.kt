@@ -74,9 +74,13 @@ fun CouchRetroApp(viewModel: AppViewModel) {
             GameDetailsDialog(
                 game = game,
                 installedEmulators = uiState.installedEmulators,
+                emulatorPreferences = viewModel.emulatorPreferences,
+                emulatorPrefsVersion = uiState.emulatorPrefsVersion,
                 onDismiss = viewModel::dismissGame,
                 onPlay = { viewModel.launchGame(game); viewModel.dismissGame() },
                 onToggleFavorite = { viewModel.toggleFavorite(game) },
+                onSetConsoleEmulator = viewModel::setConsoleEmulator,
+                onSetGameEmulator = viewModel::setGameEmulatorOverride,
             )
         }
     }

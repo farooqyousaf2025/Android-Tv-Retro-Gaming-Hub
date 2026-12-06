@@ -5,6 +5,7 @@ import android.content.Context
 import com.couchretro.hub.data.local.LibraryDatabase
 import com.couchretro.hub.data.repository.LibraryRepository
 import com.couchretro.hub.emulator.EmulatorLauncher
+import com.couchretro.hub.emulator.EmulatorPreferences
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -18,7 +19,11 @@ class AppContainer(context: Context) {
         )
     }
 
-    val emulatorLauncher: EmulatorLauncher by lazy { EmulatorLauncher(appContext) }
+    val emulatorPreferences: EmulatorPreferences by lazy { EmulatorPreferences(appContext) }
+
+    val emulatorLauncher: EmulatorLauncher by lazy {
+        EmulatorLauncher(appContext, preferences = emulatorPreferences)
+    }
 }
 
 class CouchRetroApplication : Application() {

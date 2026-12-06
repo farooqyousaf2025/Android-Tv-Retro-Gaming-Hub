@@ -7,12 +7,15 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.couchretro.hub.AppContainer
+import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.data.local.FolderEntity
 import com.couchretro.hub.data.local.GameEntity
 import com.couchretro.hub.data.repository.LibraryRepository
 import com.couchretro.hub.data.repository.ScanProgress
 import com.couchretro.hub.data.repository.ScanStage
+import com.couchretro.hub.emulator.EmulatorId
 import com.couchretro.hub.emulator.EmulatorLauncher
+import com.couchretro.hub.emulator.EmulatorPreferences
 import com.couchretro.hub.emulator.InstalledEmulator
 import com.couchretro.hub.emulator.LaunchResult
 import kotlinx.coroutines.CancellationException
@@ -32,6 +35,8 @@ data class AppUiState(
     val selectedGame: GameEntity? = null,
     val scanProgress: ScanProgress? = null,
     val message: String? = null,
+    /** Bumped when emulator preferences change so UI re-reads them. */
+    val emulatorPrefsVersion: Int = 0,
 )
 
 private data class LibraryState(
@@ -41,14 +46,24 @@ private data class LibraryState(
     val folders: List<FolderEntity>,
 )
 
+private data class UiCoreState(
+    val library: LibraryState,
+    val selectedUri: String?,
+    val progress: ScanProgress?,
+    val message: String?,
+    val emulators: List<InstalledEmulator>,
+)
+
 class AppViewModel(
     private val repository: LibraryRepository,
     private val emulatorLauncher: EmulatorLauncher,
+    val emulatorPreferences: EmulatorPreferences,
 ) : ViewModel() {
     private val selectedGameUri = MutableStateFlow<String?>(null)
     private val scanProgress = MutableStateFlow<ScanProgress?>(null)
     private val message = MutableStateFlow<String?>(null)
     private val installedEmulators = MutableStateFlow<List<InstalledEmulator>>(emptyList())
+    private val emulatorPrefsVersion = MutableStateFlow(0)
     private var scanJob: Job? = null
 
     private val libraryState = combine(
@@ -65,22 +80,36 @@ class AppViewModel(
         )
     }
 
-    val uiState = combine(
+    private val uiCoreState = combine(
         libraryState,
         selectedGameUri,
         scanProgress,
         message,
         installedEmulators,
     ) { library, selectedUri, progress, currentMessage, emulators ->
-        AppUiState(
-            games = library.games,
-            platformCounts = library.platformCounts,
-            recentGames = library.recentGames,
-            folders = library.folders,
-            installedEmulators = emulators,
-            selectedGame = library.games.firstOrNull { it.uri == selectedUri },
-            scanProgress = progress,
+        UiCoreState(
+            library = library,
+            selectedUri = selectedUri,
+            progress = progress,
             message = currentMessage,
+            emulators = emulators,
+        )
+    }
+
+    val uiState = combine(
+        uiCoreState,
+        emulatorPrefsVersion,
+    ) { core, prefsVersion ->
+        AppUiState(
+            games = core.library.games,
+            platformCounts = core.library.platformCounts,
+            recentGames = core.library.recentGames,
+            folders = core.library.folders,
+            installedEmulators = core.emulators,
+            selectedGame = core.library.games.firstOrNull { it.uri == core.selectedUri },
+            scanProgress = core.progress,
+            message = core.message,
+            emulatorPrefsVersion = prefsVersion,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -143,6 +172,26 @@ class AppViewModel(
         }
     }
 
+    fun setConsoleEmulator(console: Console, emulatorId: EmulatorId?) {
+        emulatorPreferences.setPreferredEmulatorId(console, emulatorId)
+        emulatorPrefsVersion.value += 1
+        message.value = if (emulatorId == null) {
+            "Using default emulator for ${console.shortName}."
+        } else {
+            "Emulator preference saved for ${console.shortName}."
+        }
+    }
+
+    fun setGameEmulatorOverride(game: GameEntity, emulatorId: EmulatorId?) {
+        emulatorPreferences.setGameEmulatorOverride(game.uri, emulatorId)
+        emulatorPrefsVersion.value += 1
+        message.value = if (emulatorId == null) {
+            "Game will use the console emulator setting."
+        } else {
+            "Game emulator override saved."
+        }
+    }
+
     fun launchGame(game: GameEntity) {
         when (val result = emulatorLauncher.launch(game)) {
             is LaunchResult.Launched -> {
@@ -152,7 +201,9 @@ class AppViewModel(
             }
 
             is LaunchResult.MissingEmulator -> {
-                message.value = "${result.definition.displayName} is not installed."
+                val console = Console.fromId(game.platform)
+                val hint = if (console != null) " for ${console.shortName}" else ""
+                message.value = "${result.definition.displayName} is not installed$hint. Install it or pick another emulator."
             }
 
             is LaunchResult.Failed -> {
@@ -207,6 +258,7 @@ class AppViewModel(
                 AppViewModel(
                     repository = container.libraryRepository,
                     emulatorLauncher = container.emulatorLauncher,
+                    emulatorPreferences = container.emulatorPreferences,
                 )
             }
         }
