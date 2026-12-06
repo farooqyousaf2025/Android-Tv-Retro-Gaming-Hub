@@ -72,41 +72,7 @@ jobs:
           disable-linux-hw-accel: false
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -no-snapshot-save -gpu swiftshader_indirect -camera-back none
           disable-animations: true
-          script: |
-            set -euxo pipefail
-            adb devices -l
-            adb wait-for-device
-            for attempt in $(seq 1 90); do
-              booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-              if [ "$booted" = "1" ]; then
-                break
-              fi
-              sleep 2
-            done
-            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
-            adb shell settings put global window_animation_scale 0
-            adb shell settings put global transition_animation_scale 0
-            adb shell settings put global animator_duration_scale 0
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell am force-stop com.couchretro.hub
-            adb shell monkey -p com.couchretro.hub 1
-            for attempt in $(seq 1 30); do
-              if adb shell pidof com.couchretro.hub >/dev/null 2>&1; then
-                echo "CouchRetro process is running on the Android TV emulator."
-                adb shell input keyevent KEYCODE_DPAD_RIGHT
-                adb shell input keyevent KEYCODE_DPAD_DOWN
-                adb shell input keyevent KEYCODE_DPAD_LEFT
-                adb shell input keyevent KEYCODE_DPAD_UP
-                adb shell dumpsys activity activities | grep -m 1 "com.couchretro.hub"
-                adb exec-out screencap -p > android-tv-emulator.png
-                test -s android-tv-emulator.png
-                exit 0
-              fi
-              sleep 2
-            done
-            echo "CouchRetro did not remain running after launch on Android TV."
-            adb logcat -d -t 2000
-            exit 1
+          script: bash .github/scripts/android-tv-emulator-smoke.sh
 
       - name: Collect emulator diagnostics on failure
         if: failure()
