@@ -56,10 +56,18 @@ fun HomeScreen(
     onFreeGamesClick: () -> Unit,
 ) {
     var focusedConsole by remember { mutableStateOf(Console.NES) }
+    var folderAwaitingAccess by remember { mutableStateOf<FolderEntity?>(null) }
     val addFolderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
         if (uri != null) viewModel.addFolder(uri)
+    }
+    val restoreAccessLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        val folder = folderAwaitingAccess
+        folderAwaitingAccess = null
+        if (uri != null && folder != null) viewModel.restoreFolderAccess(folder, uri)
     }
     val consolesWithGames = Console.entries.filter { console ->
         (uiState.platformCounts[console.id] ?: 0) > 0
@@ -205,7 +213,12 @@ fun HomeScreen(
                                 items(uiState.folders, key = { it.uri }) { folder ->
                                     FolderItem(
                                         folder = folder,
+                                        needsAccess = folder.uri in uiState.foldersNeedingAccess,
                                         onRemove = { viewModel.removeFolder(folder) },
+                                        onRestoreAccess = {
+                                            folderAwaitingAccess = folder
+                                            restoreAccessLauncher.launch(null)
+                                        },
                                     )
                                 }
                             }
@@ -240,7 +253,9 @@ private fun GameShelf(
 @Composable
 private fun FolderItem(
     folder: FolderEntity,
+    needsAccess: Boolean,
     onRemove: () -> Unit,
+    onRestoreAccess: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -248,14 +263,29 @@ private fun FolderItem(
             .padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = folder.displayName,
-            color = TextPrimary,
-            fontSize = 14.sp,
-            modifier = Modifier.width(220.dp),
-            maxLines = 1,
-        )
+        Column(modifier = Modifier.width(220.dp)) {
+            Text(
+                text = folder.displayName,
+                color = TextPrimary,
+                fontSize = 14.sp,
+                maxLines = 1,
+            )
+            if (needsAccess) {
+                Text(
+                    text = stringResource(R.string.folder_access_needed),
+                    color = Color(0xFFFFB86B),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                )
+            }
+        }
         Spacer(Modifier.width(8.dp))
+        if (needsAccess) {
+            TvTextButton(
+                text = stringResource(R.string.restore_access),
+                onClick = onRestoreAccess,
+            )
+        }
         TvTextButton(
             text = stringResource(R.string.remove_folder_action),
             onClick = onRemove,

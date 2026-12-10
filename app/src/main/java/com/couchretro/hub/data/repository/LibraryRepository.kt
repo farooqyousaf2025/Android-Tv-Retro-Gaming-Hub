@@ -17,6 +17,7 @@ import com.couchretro.hub.data.scanner.DeviceStorageScanner
 import com.couchretro.hub.data.scanner.RomNameParser
 import com.couchretro.hub.data.scanner.RomScanner
 import com.couchretro.hub.data.scanner.ScanEvent
+import com.couchretro.hub.data.scanner.ScanReconciler
 import com.couchretro.hub.data.scanner.ScannedRom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +41,18 @@ data class ScanProgress(
     val romsFound: Int = 0,
     val currentPath: String = "",
     val error: String? = null,
+    val folderUri: String = "",
+    val folderIndex: Int = 1,
+    val folderCount: Int = 1,
+    /** Games removed because they no longer exist in the folder (complete scans only). */
+    val removedFiles: Int = 0,
+    /** Non-fatal problems such as unreadable files or missing checksums. */
+    val warningCount: Int = 0,
+    /** True when parts of the folder could not be read, so missing games were kept. */
+    val partial: Boolean = false,
+    /** True when the stored SAF permission for this folder is no longer usable. */
+    val accessLost: Boolean = false,
+    val failedFolders: List<String> = emptyList(),
 )
 
 class LibraryRepository(
@@ -66,14 +79,46 @@ class LibraryRepository(
 
     suspend fun findByUri(uri: String): GameEntity? = gameDao.findByUri(uri)
 
+    /**
+     * True when a stored folder can still be opened. Device-storage scans are
+     * owned by this app and do not depend on a SAF grant.
+     */
+    fun hasFolderAccess(folder: FolderEntity): Boolean {
+        if (folder.sourceType == "device") return true
+        return context.contentResolver.persistedUriPermissions.any { permission ->
+            permission.uri.toString() == folder.uri && permission.isReadPermission
+        }
+    }
+
+    /** Compares two tree URIs by document id so equivalent picker results match. */
+    fun isSameTree(first: Uri, second: Uri): Boolean = runCatching {
+        DocumentsContract.getTreeDocumentId(first) == DocumentsContract.getTreeDocumentId(second)
+    }.getOrDefault(first == second)
+
     suspend fun addFolder(treeUri: Uri): FolderEntity = withContext(Dispatchers.IO) {
-        context.contentResolver.takePersistableUriPermission(
-            treeUri,
-            Intent.FLAG_GRANT_READ_URI_PERMISSION,
-        )
-        val document = DocumentFile.fromTreeUri(context, treeUri)
+        try {
+            context.contentResolver.takePersistableUriPermission(
+                treeUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        } catch (error: SecurityException) {
+            throw IllegalStateException(
+                "CouchRetro could not keep access to this folder. Add it again and allow access.",
+                error,
+            )
+        }
+        val document = runCatching { DocumentFile.fromTreeUri(context, treeUri) }.getOrNull()
+        val newUri = treeUri.toString()
+        // The picker can return an equivalent URI with a different string form.
+        // Drop the old folder row and its games so the library is not duplicated.
+        folderDao.getAll()
+            .filter { it.uri != newUri && isSameTree(Uri.parse(it.uri), treeUri) }
+            .forEach { stale ->
+                gameDao.deleteBySourceTree(stale.uri)
+                folderDao.delete(stale.uri)
+            }
         val folder = FolderEntity(
-            uri = treeUri.toString(),
+            uri = newUri,
             displayName = document?.name ?: queryFolderName(treeUri) ?: "ROM folder",
         )
         folderDao.upsert(folder)
@@ -131,49 +176,7 @@ class LibraryRepository(
                 sourceType = "device",
             )
             folderDao.upsert(folder)
-            deviceStorageScanner.scan().collect { event ->
-                when (event) {
-                    is ScanEvent.Progress -> emit(
-                        ScanProgress(
-                            stage = ScanStage.SCANNING,
-                            folderName = folder.displayName,
-                            filesScanned = event.filesScanned,
-                            romsFound = event.romsFound,
-                            currentPath = event.currentPath,
-                        ),
-                    )
-
-                    is ScanEvent.Failed -> emit(
-                        ScanProgress(
-                            stage = ScanStage.ERROR,
-                            folderName = folder.displayName,
-                            error = event.message,
-                        ),
-                    )
-
-                    is ScanEvent.Complete -> {
-                        emit(
-                            ScanProgress(
-                                stage = ScanStage.FETCHING_METADATA,
-                                folderName = folder.displayName,
-                                filesScanned = event.roms.size,
-                                romsFound = event.roms.size,
-                                currentPath = "Finding cover art",
-                            ),
-                        )
-                        val count = persistScan(folder, event)
-                        emit(
-                            ScanProgress(
-                                stage = ScanStage.COMPLETE,
-                                folderName = folder.displayName,
-                                filesScanned = event.roms.size,
-                                romsFound = count,
-                                currentPath = "Library updated",
-                            ),
-                        )
-                    }
-                }
-            }
+            scanDeviceFolder(folder).collect { emit(it) }
         }
     }.flowOn(Dispatchers.IO)
 
@@ -190,17 +193,80 @@ class LibraryRepository(
                 )
                 return@withLock
             }
-            folders.forEach { folder ->
-                if (folder.sourceType == "device") {
-                    scanDeviceFolder(folder).collect { emit(it) }
+
+            var filesScanned = 0
+            var romsFound = 0
+            var removedFiles = 0
+            var warningCount = 0
+            var partial = false
+            var completedFolders = 0
+            val failures = mutableListOf<String>()
+
+            folders.forEachIndexed { index, folder ->
+                val events = if (folder.sourceType == "device") {
+                    scanDeviceFolder(folder, index + 1, folders.size)
                 } else {
-                    scanFolderInternal(Uri.parse(folder.uri), folder).collect { emit(it) }
+                    scanFolderInternal(Uri.parse(folder.uri), folder, index + 1, folders.size)
                 }
+                events.collect { progress ->
+                    when (progress.stage) {
+                        ScanStage.COMPLETE -> {
+                            completedFolders++
+                            filesScanned += progress.filesScanned
+                            romsFound += progress.romsFound
+                            removedFiles += progress.removedFiles
+                            warningCount += progress.warningCount
+                            partial = partial || progress.partial
+                        }
+
+                        ScanStage.ERROR -> {
+                            failures += "${folder.displayName}: ${progress.error ?: "Scan failed."}"
+                        }
+
+                        else -> emit(progress)
+                    }
+                }
+            }
+
+            if (completedFolders == 0) {
+                emit(
+                    ScanProgress(
+                        stage = ScanStage.ERROR,
+                        folderName = "Library",
+                        error = failures.joinToString("\n").ifBlank { "No folders could be scanned." },
+                        folderCount = folders.size,
+                        failedFolders = failures,
+                    ),
+                )
+            } else {
+                emit(
+                    ScanProgress(
+                        stage = ScanStage.COMPLETE,
+                        folderName = "Library",
+                        filesScanned = filesScanned,
+                        romsFound = romsFound,
+                        currentPath = "Library updated",
+                        folderCount = folders.size,
+                        removedFiles = removedFiles,
+                        warningCount = warningCount,
+                        partial = partial,
+                        failedFolders = failures,
+                    ),
+                )
             }
         }
     }.flowOn(Dispatchers.IO)
 
-    private fun scanDeviceFolder(folder: FolderEntity): Flow<ScanProgress> = flow {
+    private data class PersistResult(
+        val gameCount: Int,
+        val removedFiles: Int,
+    )
+
+    private fun scanDeviceFolder(
+        folder: FolderEntity,
+        folderIndex: Int = 1,
+        folderCount: Int = 1,
+    ): Flow<ScanProgress> = flow {
         deviceStorageScanner.scan().collect { event ->
             when (event) {
                 is ScanEvent.Progress -> emit(
@@ -210,6 +276,9 @@ class LibraryRepository(
                         filesScanned = event.filesScanned,
                         romsFound = event.romsFound,
                         currentPath = event.currentPath,
+                        folderUri = folder.uri,
+                        folderIndex = folderIndex,
+                        folderCount = folderCount,
                     ),
                 )
 
@@ -218,6 +287,10 @@ class LibraryRepository(
                         stage = ScanStage.ERROR,
                         folderName = folder.displayName,
                         error = event.message,
+                        folderUri = folder.uri,
+                        folderIndex = folderIndex,
+                        folderCount = folderCount,
+                        accessLost = event.accessLost,
                     ),
                 )
 
@@ -229,16 +302,27 @@ class LibraryRepository(
                             filesScanned = event.roms.size,
                             romsFound = event.roms.size,
                             currentPath = "Finding cover art",
+                            folderUri = folder.uri,
+                            folderIndex = folderIndex,
+                            folderCount = folderCount,
+                            warningCount = event.totalWarnings,
+                            partial = event.partial,
                         ),
                     )
-                    val count = persistScan(folder, event)
+                    val result = persistScan(folder, event)
                     emit(
                         ScanProgress(
                             stage = ScanStage.COMPLETE,
                             folderName = folder.displayName,
                             filesScanned = event.roms.size,
-                            romsFound = count,
+                            romsFound = result.gameCount,
                             currentPath = "Library updated",
+                            folderUri = folder.uri,
+                            folderIndex = folderIndex,
+                            folderCount = folderCount,
+                            removedFiles = result.removedFiles,
+                            warningCount = event.totalWarnings,
+                            partial = event.partial,
                         ),
                     )
                 }
@@ -249,20 +333,33 @@ class LibraryRepository(
     private suspend fun persistScan(
         folder: FolderEntity,
         event: ScanEvent.Complete,
-    ): Int {
-        val existing = gameDao.getBySourceTree(folder.uri).associateBy { it.uri }
+    ): PersistResult {
+        val previous = gameDao.getBySourceTree(folder.uri)
+        val existing = previous.associateBy { it.uri }
         val now = System.currentTimeMillis()
         val merged = event.roms.map { rom -> mergeRom(rom, existing[rom.uri], now) }
+        val plan = ScanReconciler.plan(
+            previousUris = previous.map { it.uri },
+            scannedUris = merged.map { it.uri },
+            partial = event.partial,
+        )
         database.withTransaction {
-            gameDao.deleteBySourceTree(folder.uri)
+            if (plan.deleteMissing) {
+                plan.missingUris.forEach { uri -> gameDao.deleteByUri(uri) }
+            }
             gameDao.upsertAll(merged)
         }
-        return merged.size
+        return PersistResult(
+            gameCount = merged.size,
+            removedFiles = if (plan.deleteMissing) plan.missingUris.size else 0,
+        )
     }
 
     private fun scanFolderInternal(
         treeUri: Uri,
         folder: FolderEntity,
+        folderIndex: Int = 1,
+        folderCount: Int = 1,
     ): Flow<ScanProgress> = flow {
         scanner.scan(treeUri).collect { event ->
             when (event) {
@@ -273,6 +370,9 @@ class LibraryRepository(
                         filesScanned = event.filesScanned,
                         romsFound = event.romsFound,
                         currentPath = event.currentPath,
+                        folderUri = folder.uri,
+                        folderIndex = folderIndex,
+                        folderCount = folderCount,
                     ),
                 )
 
@@ -281,6 +381,10 @@ class LibraryRepository(
                         stage = ScanStage.ERROR,
                         folderName = folder.displayName,
                         error = event.message,
+                        folderUri = folder.uri,
+                        folderIndex = folderIndex,
+                        folderCount = folderCount,
+                        accessLost = event.accessLost,
                     ),
                 )
 
@@ -292,6 +396,11 @@ class LibraryRepository(
                             filesScanned = event.roms.size,
                             romsFound = event.roms.size,
                             currentPath = "Finding cover art",
+                            folderUri = folder.uri,
+                            folderIndex = folderIndex,
+                            folderCount = folderCount,
+                            warningCount = event.totalWarnings,
+                            partial = event.partial,
                         ),
                     )
                     val existing = gameDao.getBySourceTree(treeUri.toString())
@@ -307,13 +416,25 @@ class LibraryRepository(
                                     filesScanned = event.roms.size,
                                     romsFound = index,
                                     currentPath = rom.displayName,
+                                    folderUri = folder.uri,
+                                    folderIndex = folderIndex,
+                                    folderCount = folderCount,
+                                    warningCount = event.totalWarnings,
+                                    partial = event.partial,
                                 ),
                             )
                         }
                         game
                     }
+                    val plan = ScanReconciler.plan(
+                        previousUris = existing.keys,
+                        scannedUris = merged.map { it.uri },
+                        partial = event.partial,
+                    )
                     database.withTransaction {
-                        gameDao.deleteBySourceTree(treeUri.toString())
+                        if (plan.deleteMissing) {
+                            plan.missingUris.forEach { uri -> gameDao.deleteByUri(uri) }
+                        }
                         gameDao.upsertAll(merged)
                     }
                     emit(
@@ -323,6 +444,12 @@ class LibraryRepository(
                             filesScanned = event.roms.size,
                             romsFound = merged.size,
                             currentPath = "Library updated",
+                            folderUri = folder.uri,
+                            folderIndex = folderIndex,
+                            folderCount = folderCount,
+                            removedFiles = if (plan.deleteMissing) plan.missingUris.size else 0,
+                            warningCount = event.totalWarnings,
+                            partial = event.partial,
                         ),
                     )
                 }
@@ -358,8 +485,8 @@ class LibraryRepository(
         )
     }
 
-    private fun queryFolderName(treeUri: Uri): String? {
+    private fun queryFolderName(treeUri: Uri): String? = runCatching {
         val documentId = DocumentsContract.getTreeDocumentId(treeUri)
-        return documentId.substringAfterLast(':').ifBlank { null }
-    }
+        documentId.substringAfterLast(':').ifBlank { null }
+    }.getOrNull()
 }

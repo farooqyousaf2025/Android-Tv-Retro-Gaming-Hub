@@ -6,5 +6,10 @@
 <string name="emulator_for_game">This game: %1$s</string>
 <string name="use_console_setting">Use console setting</string>
 <string name="no_emulator_for_console">No supported emulator installed for this console.</string>
+<string name="scanning_folder_index">Folder %1$d of %2$d</string>
+<string name="scanning_issues">%1$d issues found so far</string>
+<string name="scanning_partial">Some files could not be read. Existing games are kept.</string>
+<string name="folder_access_needed">Access needed</string>
+<string name="restore_access">Restore access</string>
 <string name="roblox_title">Roblox</string><string name="roblox_open">Open official Roblox app</string><string name="roblox_install">Get Roblox from Google Play</string><string name="roblox_help">TV compatibility help</string><string name="roblox_help_message">If Google Play says Roblox is not compatible with this TV, CouchRetro cannot remove that restriction. Options: play on a compatible phone or tablet and cast or mirror its screen; connect a compatible PC to the TV with HDMI; or use an officially supported Android TV device. Sideloading is not guaranteed to work and should only use the official app package from a trusted source.</string><string name="roblox_installed_description">Installed - Opens separately from CouchRetro. Internet connection required.</string><string name="roblox_not_installed_description">Not detected - Availability depends on your Android TV model and region.</string><string name="roblox_launch_failed">Unable to open Roblox. Try launching it from your TV app list.</string><string name="roblox_store_unavailable">Google Play is unavailable on this device.</string>
 </resources>

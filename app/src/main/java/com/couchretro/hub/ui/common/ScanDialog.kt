@@ -75,6 +75,31 @@ fun ScanDialog(
                 text = stringResource(R.string.scanning_roms, progress.romsFound),
                 color = TextSecondary,
             )
+            if (progress.folderCount > 1) {
+                Text(
+                    text = stringResource(
+                        R.string.scanning_folder_index,
+                        progress.folderIndex,
+                        progress.folderCount,
+                    ),
+                    color = TextSecondary,
+                )
+            }
+            if (progress.warningCount > 0) {
+                Text(
+                    text = stringResource(R.string.scanning_issues, progress.warningCount),
+                    color = Primary,
+                )
+            }
+            if (progress.partial) {
+                Text(
+                    text = stringResource(R.string.scanning_partial),
+                    color = Primary,
+                    fontSize = 13.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.height(8.dp))
             Text(
                 text = progress.currentPath,

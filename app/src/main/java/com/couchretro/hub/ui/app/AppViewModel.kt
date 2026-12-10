@@ -19,10 +19,13 @@ import com.couchretro.hub.emulator.EmulatorPreferences
 import com.couchretro.hub.emulator.InstalledEmulator
 import com.couchretro.hub.emulator.LaunchResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -37,6 +40,8 @@ data class AppUiState(
     val message: String? = null,
     /** Bumped when emulator preferences change so UI re-reads them. */
     val emulatorPrefsVersion: Int = 0,
+    /** Folders whose persisted SAF read permission is missing or was released. */
+    val foldersNeedingAccess: Set<String> = emptySet(),
 )
 
 private data class LibraryState(
@@ -64,6 +69,13 @@ class AppViewModel(
     private val message = MutableStateFlow<String?>(null)
     private val installedEmulators = MutableStateFlow<List<InstalledEmulator>>(emptyList())
     private val emulatorPrefsVersion = MutableStateFlow(0)
+    private val folderAccessRefresh = MutableStateFlow(0)
+    private val foldersNeedingAccess = combine(
+        repository.observeFolders(),
+        folderAccessRefresh,
+    ) { folders, _ ->
+        folders.filterNot(repository::hasFolderAccess).map { it.uri }.toSet()
+    }.flowOn(Dispatchers.IO)
     private var scanJob: Job? = null
 
     private val libraryState = combine(
@@ -99,7 +111,8 @@ class AppViewModel(
     val uiState = combine(
         uiCoreState,
         emulatorPrefsVersion,
-    ) { core, prefsVersion ->
+        foldersNeedingAccess,
+    ) { core, prefsVersion, revokedFolders ->
         AppUiState(
             games = core.library.games,
             platformCounts = core.library.platformCounts,
@@ -110,6 +123,7 @@ class AppViewModel(
             scanProgress = core.progress,
             message = core.message,
             emulatorPrefsVersion = prefsVersion,
+            foldersNeedingAccess = revokedFolders,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -132,6 +146,19 @@ class AppViewModel(
         }
     }
 
+    /** Re-grants access when the user picks the same tree again. */
+    fun restoreFolderAccess(folder: FolderEntity, uri: Uri) {
+        if (!repository.isSameTree(Uri.parse(folder.uri), uri)) {
+            message.value = "Choose the same folder (${folder.displayName}) to restore access."
+            return
+        }
+        addFolder(uri)
+    }
+
+    fun refreshFolderAccess() {
+        folderAccessRefresh.value += 1
+    }
+
     fun rescanAll() {
         startScan {
             repository.scanAllFolders().collect(::handleProgress)
@@ -145,9 +172,11 @@ class AppViewModel(
     }
 
     fun cancelScan() {
+        val wasScanning = scanJob?.isActive == true
         scanJob?.cancel()
         scanJob = null
         scanProgress.value = null
+        if (wasScanning) message.value = "Scan cancelled."
     }
 
     fun removeFolder(folder: FolderEntity) {
@@ -229,6 +258,7 @@ class AppViewModel(
                 throw error
             } catch (error: Exception) {
                 scanProgress.value = null
+                refreshFolderAccess()
                 message.value = error.message ?: "Could not scan this folder."
             }
         }
@@ -242,13 +272,36 @@ class AppViewModel(
 
             ScanStage.COMPLETE -> {
                 scanProgress.value = null
-                message.value = "${progress.romsFound} games found in ${progress.folderName}"
+                refreshFolderAccess()
+                message.value = completionSummary(progress)
             }
 
             ScanStage.ERROR -> {
                 scanProgress.value = null
+                refreshFolderAccess()
                 message.value = progress.error ?: "Scan failed."
             }
+        }
+    }
+
+    private fun completionSummary(progress: ScanProgress): String = buildString {
+        append("${progress.romsFound} games found")
+        if (progress.folderCount > 1) {
+            append(" across ${progress.folderCount} folders")
+        } else {
+            append(" in ${progress.folderName}")
+        }
+        if (progress.removedFiles > 0) {
+            append(" • ${progress.removedFiles} missing removed")
+        }
+        if (progress.warningCount > 0) {
+            append(" • ${progress.warningCount} issues")
+        }
+        if (progress.partial) {
+            append(" • partial scan, missing games kept")
+        }
+        if (progress.failedFolders.isNotEmpty()) {
+            append(" • ${progress.failedFolders.size} folder(s) failed")
         }
     }
 
