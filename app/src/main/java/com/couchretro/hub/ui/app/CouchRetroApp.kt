@@ -20,6 +20,7 @@ import com.couchretro.hub.ui.common.ScanDialog
 import com.couchretro.hub.ui.freegames.FreeGamesScreen
 import com.couchretro.hub.ui.home.HomeScreen
 import com.couchretro.hub.ui.library.LibraryScreen
+import com.couchretro.hub.ui.settings.SettingsScreen
 import com.couchretro.hub.ui.theme.Background
 
 @Composable
@@ -37,12 +38,22 @@ fun CouchRetroApp(viewModel: AppViewModel) {
                     uiState = uiState,
                     onConsoleClick = { console -> navController.navigate("library/${console.id}") },
                     onFreeGamesClick = { navController.navigate("free-games") },
+                    onSettingsClick = { navController.navigate("settings") },
                 )
             }
             composable("free-games") {
                 FreeGamesScreen(
                     onBack = { navController.popBackStack() },
                     onAddDownloadedFolder = viewModel::addFolder,
+                )
+            }
+            composable("settings") {
+                SettingsScreen(
+                    uiState = uiState,
+                    environment = viewModel.diagnosticsEnvironment,
+                    onBack = { navController.popBackStack() },
+                    onExport = viewModel::exportDiagnostics,
+                    onError = viewModel::showMessage,
                 )
             }
             composable(

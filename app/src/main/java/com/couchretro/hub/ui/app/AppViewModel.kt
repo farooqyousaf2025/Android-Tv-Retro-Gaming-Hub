@@ -7,6 +7,12 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.couchretro.hub.AppContainer
+import com.couchretro.hub.data.diagnostics.DiagnosticsEnvironment
+import com.couchretro.hub.data.diagnostics.DiagnosticsExporter
+import com.couchretro.hub.data.diagnostics.DiagnosticsReport
+import com.couchretro.hub.data.diagnostics.DiagnosticsSnapshot
+import com.couchretro.hub.data.diagnostics.FolderDiagnostic
+import com.couchretro.hub.data.diagnostics.ScanIssue
 import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.data.local.FolderEntity
 import com.couchretro.hub.data.local.GameEntity
@@ -27,6 +33,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class AppUiState(
@@ -42,6 +49,8 @@ data class AppUiState(
     val emulatorPrefsVersion: Int = 0,
     /** Folders whose persisted SAF read permission is missing or was released. */
     val foldersNeedingAccess: Set<String> = emptySet(),
+    /** Recent scan failures and warnings, newest last. */
+    val scanIssues: List<ScanIssue> = emptyList(),
 )
 
 private data class LibraryState(
@@ -63,11 +72,15 @@ class AppViewModel(
     private val repository: LibraryRepository,
     private val emulatorLauncher: EmulatorLauncher,
     val emulatorPreferences: EmulatorPreferences,
+    private val diagnosticsExporter: DiagnosticsExporter,
 ) : ViewModel() {
+    val diagnosticsEnvironment: DiagnosticsEnvironment = diagnosticsExporter.environment()
+
     private val selectedGameUri = MutableStateFlow<String?>(null)
     private val scanProgress = MutableStateFlow<ScanProgress?>(null)
     private val message = MutableStateFlow<String?>(null)
     private val installedEmulators = MutableStateFlow<List<InstalledEmulator>>(emptyList())
+    private val scanIssues = MutableStateFlow<List<ScanIssue>>(emptyList())
     private val emulatorPrefsVersion = MutableStateFlow(0)
     private val folderAccessRefresh = MutableStateFlow(0)
     private val foldersNeedingAccess = combine(
@@ -112,7 +125,8 @@ class AppViewModel(
         uiCoreState,
         emulatorPrefsVersion,
         foldersNeedingAccess,
-    ) { core, prefsVersion, revokedFolders ->
+        scanIssues,
+    ) { core, prefsVersion, revokedFolders, issues ->
         AppUiState(
             games = core.library.games,
             platformCounts = core.library.platformCounts,
@@ -124,6 +138,7 @@ class AppViewModel(
             message = core.message,
             emulatorPrefsVersion = prefsVersion,
             foldersNeedingAccess = revokedFolders,
+            scanIssues = issues,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -249,6 +264,36 @@ class AppViewModel(
         message.value = value
     }
 
+    fun exportDiagnostics(uri: Uri) {
+        val state = uiState.value
+        val snapshot = DiagnosticsSnapshot(
+            gameCount = state.games.size,
+            folders = state.folders.map { folder ->
+                FolderDiagnostic(
+                    sourceType = folder.sourceType,
+                    hasAccess = folder.uri !in state.foldersNeedingAccess,
+                )
+            },
+            emulators = state.installedEmulators.map { it.definition.displayName },
+            scanIssues = state.scanIssues,
+        )
+        val report = DiagnosticsReport.build(diagnosticsEnvironment, snapshot)
+        viewModelScope.launch {
+            runCatching { diagnosticsExporter.export(uri, report) }
+                .onSuccess { message.value = "Diagnostics exported." }
+                .onFailure {
+                    message.value = "Could not export diagnostics: ${it.message ?: "unknown error"}"
+                }
+        }
+    }
+
+    private fun recordScanIssue(scanMessage: String) {
+        scanIssues.update { issues ->
+            (issues + ScanIssue(scanMessage, System.currentTimeMillis()))
+                .takeLast(MAX_SCAN_ISSUES)
+        }
+    }
+
     private fun startScan(block: suspend () -> Unit) {
         scanJob?.cancel()
         scanJob = viewModelScope.launch {
@@ -259,7 +304,9 @@ class AppViewModel(
             } catch (error: Exception) {
                 scanProgress.value = null
                 refreshFolderAccess()
-                message.value = error.message ?: "Could not scan this folder."
+                val failure = error.message ?: "Could not scan this folder."
+                recordScanIssue(failure)
+                message.value = failure
             }
         }
     }
@@ -273,13 +320,19 @@ class AppViewModel(
             ScanStage.COMPLETE -> {
                 scanProgress.value = null
                 refreshFolderAccess()
-                message.value = completionSummary(progress)
+                val summary = completionSummary(progress)
+                if (progress.warningCount > 0 || progress.partial || progress.failedFolders.isNotEmpty()) {
+                    recordScanIssue(summary)
+                }
+                message.value = summary
             }
 
             ScanStage.ERROR -> {
                 scanProgress.value = null
                 refreshFolderAccess()
-                message.value = progress.error ?: "Scan failed."
+                val failure = progress.error ?: "Scan failed."
+                recordScanIssue(failure)
+                message.value = failure
             }
         }
     }
@@ -306,12 +359,15 @@ class AppViewModel(
     }
 
     companion object {
+        private const val MAX_SCAN_ISSUES = 10
+
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 AppViewModel(
                     repository = container.libraryRepository,
                     emulatorLauncher = container.emulatorLauncher,
                     emulatorPreferences = container.emulatorPreferences,
+                    diagnosticsExporter = container.diagnosticsExporter,
                 )
             }
         }

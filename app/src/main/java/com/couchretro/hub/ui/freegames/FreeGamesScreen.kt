@@ -33,6 +33,7 @@ import androidx.tv.material3.Text
 import com.couchretro.hub.data.remote.GameDownloadEvent
 import com.couchretro.hub.data.remote.VerifiedGameCatalog
 import com.couchretro.hub.data.remote.VerifiedGameDownloader
+import com.couchretro.hub.ui.common.launchSaf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -134,7 +135,11 @@ fun FreeGamesScreen(
                 color = Color(0xFFD0D7E2), fontSize = 13.sp,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { folderPicker.launch(destinationTreeUri) }) { Text("Choose folder") }
+                Button(onClick = {
+                    folderPicker.launchSaf(destinationTreeUri) {
+                        downloadStatus = "No system file picker is available on this device."
+                    }
+                }) { Text("Choose folder") }
                 Button(
                     onClick = { destinationTreeUri = null; downloadStatus = "Choose a folder before downloading." },
                     enabled = destinationTreeUri != null && !downloading,

@@ -11,6 +11,7 @@ A remote-first Android TV gaming frontend for a user's own legally obtained retr
 - Accurate launch history updates without recording a fake zero-duration play session.
 - Per-console and per-game emulator selection, filtered to installed emulators that support the console, with URI readability validation and actionable launch errors.
 - Scan resilience: detects revoked SAF access and offers in-place restore, keeps missing games when a folder is only partially readable, reports unreadable-file warnings, reconciles deleted files after complete scans, and summarizes multi-folder rescans.
+- Settings & diagnostics screen: app/Android/device versions, detected emulators, per-folder access status, recent scan issues, and a privacy-safe text export. SAF pickers degrade gracefully on TVs without a system file picker.
 - Roblox launcher tile: detects the official Android package, launches it separately when installed, and opens its Google Play listing when not detected.
 - Roblox TV compatibility help explains phone/tablet casting, PC via HDMI, and supported Android TV alternatives. It does not claim to bypass Roblox device restrictions.
 - GitHub Actions runs unit tests, assembles the debug APK, and uploads the APK artifact for 14 days after a successful build.
@@ -28,7 +29,7 @@ A remote-first Android TV gaming frontend for a user's own legally obtained retr
 
 ## Priority 2 - Android TV experience
 8. D-pad focus and Back behavior audit, focus restoration, accessibility sizing, high contrast, and reduced motion.
-9. Settings and diagnostics: app/Android versions, detected emulators, folder permission status, scan errors, and privacy-safe export.
+9. Settings and diagnostics: app/Android versions, detected emulators, folder permission status, scan errors, and privacy-safe export. **(Implemented)**
 10. Installed Android game launcher: enumerate launchable games visible to the app and launch without downloading or modifying game packages.
 11. Roblox launcher resilience: distinguish installed, not installed, and installed-but-not-launchable states; add compatibility help and device-side testing.
 

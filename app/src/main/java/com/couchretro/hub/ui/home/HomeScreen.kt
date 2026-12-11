@@ -44,6 +44,7 @@ import com.couchretro.hub.ui.common.EmptyLibrary
 import com.couchretro.hub.ui.common.GameCard
 import com.couchretro.hub.ui.common.SectionHeader
 import com.couchretro.hub.ui.common.TvTextButton
+import com.couchretro.hub.ui.common.launchSaf
 import com.couchretro.hub.ui.theme.Background
 import com.couchretro.hub.ui.theme.TextPrimary
 import com.couchretro.hub.ui.theme.TextSecondary
@@ -54,9 +55,11 @@ fun HomeScreen(
     uiState: AppUiState,
     onConsoleClick: (Console) -> Unit,
     onFreeGamesClick: () -> Unit,
+    onSettingsClick: () -> Unit,
 ) {
     var focusedConsole by remember { mutableStateOf(Console.NES) }
     var folderAwaitingAccess by remember { mutableStateOf<FolderEntity?>(null) }
+    val pickerUnavailable = stringResource(R.string.file_picker_unavailable)
     val addFolderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
@@ -68,6 +71,9 @@ fun HomeScreen(
         val folder = folderAwaitingAccess
         folderAwaitingAccess = null
         if (uri != null && folder != null) viewModel.restoreFolderAccess(folder, uri)
+    }
+    val launchAddFolder: () -> Unit = {
+        addFolderLauncher.launchSaf(null) { viewModel.showMessage(pickerUnavailable) }
     }
     val consolesWithGames = Console.entries.filter { console ->
         (uiState.platformCounts[console.id] ?: 0) > 0
@@ -117,8 +123,12 @@ fun HomeScreen(
                     Text(stringResource(R.string.rescan))
                 }
                 Spacer(Modifier.width(10.dp))
-                Button(onClick = { addFolderLauncher.launch(null) }) {
+                Button(onClick = launchAddFolder) {
                     Text(stringResource(R.string.add_games))
+                }
+                Spacer(Modifier.width(10.dp))
+                Button(onClick = onSettingsClick) {
+                    Text(stringResource(R.string.settings))
                 }
             }
 
@@ -143,7 +153,7 @@ fun HomeScreen(
 
             if (uiState.games.isEmpty()) {
                 EmptyLibrary(
-                    onAddGames = { addFolderLauncher.launch(null) },
+                    onAddGames = launchAddFolder,
                     onScanDevice = viewModel::scanDeviceStorage,
                     modifier = Modifier.weight(1f),
                 )
@@ -217,7 +227,10 @@ fun HomeScreen(
                                         onRemove = { viewModel.removeFolder(folder) },
                                         onRestoreAccess = {
                                             folderAwaitingAccess = folder
-                                            restoreAccessLauncher.launch(null)
+                                            restoreAccessLauncher.launchSaf(null) {
+                                                folderAwaitingAccess = null
+                                                viewModel.showMessage(pickerUnavailable)
+                                            }
                                         },
                                     )
                                 }
