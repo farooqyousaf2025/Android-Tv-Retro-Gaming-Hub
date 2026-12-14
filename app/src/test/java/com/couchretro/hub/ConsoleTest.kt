@@ -23,8 +23,15 @@ class ConsoleTest {
     }
 
     @Test
-    fun `defaults shared image files to PlayStation`() {
-        assertEquals(Console.PS1, Console.detect("Mystery Game.iso", "ROMs/Mystery Game.iso"))
+    fun `does not guess when an image extension maps to multiple consoles`() {
+        assertNull(Console.detect("Mystery Game.iso", "ROMs/Mystery Game.iso"))
+        assertNull(Console.detect("Mystery Game.chd", "ROMs/Mystery Game.chd"))
+    }
+
+    @Test
+    fun `uses console hint in filename or folder for ambiguous images`() {
+        assertEquals(Console.DREAMCAST, Console.detect("Dreamcast - Sonic Adventure.iso"))
+        assertEquals(Console.GAMECUBE, Console.detect("Super Mario Sunshine.iso", "GameCube/Super Mario Sunshine.iso"))
     }
 
     @Test
