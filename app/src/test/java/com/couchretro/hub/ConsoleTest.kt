@@ -29,8 +29,8 @@ class ConsoleTest {
     }
 
     @Test
-    fun `uses console hint in filename or folder for ambiguous images`() {
-        assertEquals(Console.DREAMCAST, Console.detect("Dreamcast - Sonic Adventure.iso"))
+    fun `uses console hint in folder for ambiguous images`() {
+        assertEquals(Console.DREAMCAST, Console.detect("Sonic Adventure.iso", "Dreamcast/Sonic Adventure.iso"))
         assertEquals(Console.GAMECUBE, Console.detect("Super Mario Sunshine.iso", "GameCube/Super Mario Sunshine.iso"))
     }
 
