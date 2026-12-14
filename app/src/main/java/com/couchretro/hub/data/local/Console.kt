@@ -186,7 +186,7 @@ enum class Console(
 
             return candidates.firstOrNull { console ->
                 console.aliases.any { normalizedPath.contains(it) }
-            } ?: candidates.first()
+            } ?: candidates.singleOrNull()
         }
 
         fun isRom(fileName: String): Boolean {
