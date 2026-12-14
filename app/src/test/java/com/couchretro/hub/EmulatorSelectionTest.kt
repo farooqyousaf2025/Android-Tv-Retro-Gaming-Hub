@@ -24,6 +24,18 @@ class EmulatorSelectionTest {
     }
 
     @Test
+    fun `Dreamcast defaults to RetroArch and is never assigned to Dolphin`() {
+        assertEquals(EmulatorId.RETROARCH, Emulators.preferredFor(Console.DREAMCAST).id)
+        assertTrue(Console.DREAMCAST !in Emulators.dolphin.supportedConsoles)
+        assertTrue(Console.DREAMCAST in Emulators.retroArch.supportedConsoles)
+    }
+
+    @Test
+    fun `GameCube defaults to Dolphin`() {
+        assertEquals(EmulatorId.DOLPHIN, Emulators.preferredFor(Console.GAMECUBE).id)
+    }
+
+    @Test
     fun `installed emulators are filtered by console and ordered by preference`() {
         val all = installed(Emulators.retroArch, Emulators.duckStation, Emulators.ppsspp)
 
