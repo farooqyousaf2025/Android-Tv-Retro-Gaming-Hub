@@ -94,7 +94,7 @@ object Emulators {
             "org.dolphinemu.dolphinemu.ui.main.MainActivity",
             "org.dolphinemu.dolphinemu.MainActivity",
         ),
-        supportedConsoles = setOf(Console.DREAMCAST, Console.GAMECUBE),
+        supportedConsoles = setOf(Console.GAMECUBE),
     )
 
     val all = listOf(retroArch, duckStation, ppsspp, dolphin)
@@ -104,7 +104,7 @@ object Emulators {
     fun preferredFor(console: Console): EmulatorDefinition = when (console) {
         Console.PS1 -> duckStation
         Console.PSP -> ppsspp
-        Console.DREAMCAST, Console.GAMECUBE -> dolphin
+        Console.GAMECUBE -> dolphin
         else -> retroArch
     }
 
