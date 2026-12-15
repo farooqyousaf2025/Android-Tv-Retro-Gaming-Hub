@@ -1,4 +1,8 @@
 package com.couchretro.hub.ui.library
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -65,6 +69,13 @@ fun LibraryScreen(
     var sort by remember(console.id) { mutableStateOf(GameSort.NAME) }
     var searchQuery by remember(console.id) { mutableStateOf("") }
     BackHandler(onBack = onBack)
+    val entryFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        repeat(6) {
+            withFrameNanos { }
+            if (runCatching { entryFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+        }
+    }
 
     val consoleGames = uiState.games.filter { it.platform == console.id }
     val query = searchQuery.trim()
@@ -102,7 +113,7 @@ fun LibraryScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(onClick = onBack) { Text("Back") }
+            Button(onClick = onBack, modifier = Modifier.focusRequester(entryFocus)) { Text("Back") }
             Spacer(Modifier.width(18.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
