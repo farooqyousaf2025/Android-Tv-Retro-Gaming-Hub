@@ -17,6 +17,7 @@ import com.couchretro.hub.data.local.LibraryDatabase
 import com.couchretro.hub.data.local.PlatformCount
 import com.couchretro.hub.data.remote.LibretroMetadataScraper
 import com.couchretro.hub.data.remote.MetadataScraper
+import com.couchretro.hub.data.remote.MetadataRefreshPolicy
 import com.couchretro.hub.data.scanner.DeviceStorageScanner
 import com.couchretro.hub.data.scanner.RomNameParser
 import com.couchretro.hub.data.scanner.RomScanner
@@ -556,7 +557,11 @@ class LibraryRepository(
         previous: GameEntity?,
         now: Long,
     ): GameEntity {
-        val metadata = if (previous?.coverUrl != null) null else metadataScraper.scrape(rom)
+        val shouldRefreshMetadata = MetadataRefreshPolicy.shouldRefresh(
+            lastAttemptAt = previous?.metadataUpdatedAt,
+            now = now,
+        )
+        val metadata = if (shouldRefreshMetadata) metadataScraper.scrape(rom) else null
         val parsedName = RomNameParser.parse(rom.fileName)
         return GameEntity(
             uri = rom.uri,
@@ -574,7 +579,7 @@ class LibraryRepository(
             favorite = previous?.favorite ?: false,
             lastPlayedAt = previous?.lastPlayedAt,
             playTimeMillis = previous?.playTimeMillis ?: 0,
-            metadataUpdatedAt = previous?.metadataUpdatedAt ?: metadata?.let { now },
+            metadataUpdatedAt = if (shouldRefreshMetadata) now else previous?.metadataUpdatedAt,
             metadataSource = previous?.metadataSource
                 ?: metadata?.coverUrl?.let { "Libretro" },
             addedAt = previous?.addedAt ?: now,
