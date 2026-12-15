@@ -1,4 +1,8 @@
 package com.couchretro.hub.ui.settings
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -69,6 +73,13 @@ fun SettingsScreen(
         if (uri != null) onImportBackup(uri)
     }
     BackHandler(onBack = onBack)
+    val entryFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        repeat(6) {
+            withFrameNanos { }
+            if (runCatching { entryFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -80,7 +91,7 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(onClick = onBack) { Text(stringResource(R.string.back)) }
+            Button(onClick = onBack, modifier = Modifier.focusRequester(entryFocus)) { Text(stringResource(R.string.back)) }
             Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
