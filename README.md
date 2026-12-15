@@ -44,6 +44,8 @@ Provider limitations:
 No commercial ROMs, BIOS files, firmware, or unverified game assets are bundled or redistributed.
 
 
+Metadata artwork lookup attempts are cached for 30 days, including unsuccessful lookups, so rescanning a large library does not repeatedly issue the same missing-artwork requests. Existing metadata remains available during the cooldown.
+
 ## Library metadata, controller test, and save states
 
 Settings & diagnostics exports and imports library metadata as a small versioned text file: favorites, play time, folder registrations, and scraped details. ROMs, BIOS files, firmware, and save data are never included, and imports match games by their current location so nothing is created from a backup alone.
