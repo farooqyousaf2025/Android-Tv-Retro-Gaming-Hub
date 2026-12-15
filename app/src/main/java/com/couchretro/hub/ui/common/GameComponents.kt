@@ -1,6 +1,8 @@
 package com.couchretro.hub.ui.common
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -139,8 +141,11 @@ fun GameCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
+    val appearance = LocalAppearance.current
+    val ring = appearance.focusRing
     val scale by animateFloatAsState(
-        targetValue = if (focused) 1.06f else 1f,
+        targetValue = if (focused && !appearance.reduceMotion) 1.06f else 1f,
+        animationSpec = if (appearance.reduceMotion) snap() else tween(durationMillis = 150),
         label = "gameCardScale",
     )
 
@@ -159,7 +164,7 @@ fun GameCard(
             )
             .then(
                 if (focused) {
-                    Modifier.border(3.dp, Color.White, RoundedCornerShape(12.dp))
+                    Modifier.border(ring.width, ring.color, RoundedCornerShape(12.dp))
                 } else {
                     Modifier
                 },
@@ -197,8 +202,11 @@ fun ConsoleCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
+    val appearance = LocalAppearance.current
+    val ring = appearance.focusRing
     val scale by animateFloatAsState(
-        targetValue = if (focused) 1.05f else 1f,
+        targetValue = if (focused && !appearance.reduceMotion) 1.05f else 1f,
+        animationSpec = if (appearance.reduceMotion) snap() else tween(durationMillis = 150),
         label = "consoleCardScale",
     )
     val accent = Color(console.accentColor)
@@ -219,7 +227,7 @@ fun ConsoleCard(
             )
             .then(
                 if (focused) {
-                    Modifier.border(3.dp, Color.White, RoundedCornerShape(16.dp))
+                    Modifier.border(ring.width, ring.color, RoundedCornerShape(16.dp))
                 } else {
                     Modifier
                 },

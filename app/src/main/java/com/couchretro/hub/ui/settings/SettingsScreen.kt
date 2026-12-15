@@ -48,6 +48,8 @@ fun SettingsScreen(
     onExportBackup: (Uri) -> Unit,
     onImportBackup: (Uri) -> Unit,
     onOpenControllerTest: () -> Unit,
+    onSetHighContrastFocus: (Boolean) -> Unit,
+    onSetReduceMotion: (Boolean) -> Unit,
     onError: (String) -> Unit,
 ) {
     val pickerUnavailable = stringResource(R.string.file_picker_unavailable)
@@ -205,6 +207,35 @@ fun SettingsScreen(
 
             item {
                 Spacer(Modifier.height(16.dp))
+                SectionTitle(stringResource(R.string.appearance_section))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { onSetHighContrastFocus(!uiState.highContrastFocus) }) {
+                        Text(
+                            text = settingLabel(
+                                label = stringResource(R.string.high_contrast_focus),
+                                enabled = uiState.highContrastFocus,
+                            ),
+                        )
+                    }
+                    Button(onClick = { onSetReduceMotion(!uiState.reduceMotion) }) {
+                        Text(
+                            text = settingLabel(
+                                label = stringResource(R.string.reduce_motion),
+                                enabled = uiState.reduceMotion,
+                            ),
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.appearance_help),
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+
+            item {
+                Spacer(Modifier.height(16.dp))
                 SectionTitle(stringResource(R.string.scan_issues_section))
                 if (uiState.scanIssues.isEmpty()) {
                     Text(
@@ -238,6 +269,10 @@ fun SettingsScreen(
         }
     }
 }
+
+@Composable
+private fun settingLabel(label: String, enabled: Boolean): String =
+    "$label: ${stringResource(if (enabled) R.string.setting_on else R.string.setting_off)}"
 
 @Composable
 private fun SectionTitle(title: String) {

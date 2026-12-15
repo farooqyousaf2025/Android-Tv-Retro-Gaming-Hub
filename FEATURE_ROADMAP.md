@@ -23,6 +23,7 @@ A remote-first Android TV gaming frontend for a user's own legally obtained retr
 - Roblox resilience: installed, not installed, and installed-without-a-TV-launcher-entry states, each with honest guidance.
 - Library metadata backup: versioned plain-text export and import of favorites, play time, folders, and scraped metadata. ROM, BIOS, firmware, and save data are never included.
 - Controller test screen: lists input devices reported by Android and shows live key/axis activity, so users can confirm a controller is visible to games.
+- Appearance options: high-contrast focus rings and reduced motion, stored on the device. Reduced motion also honours Android's system remove-animations setting.
 - Emulator hand-off contract: RetroArch receives the content URI as the `ROM` intent extra plus an optional `LIBRETRO` core path through `RetroActivityFuture`. Verified end to end on an Android TV emulator with FBNeo and mGBA cores.
 - GitHub Actions runs unit tests, assembles the debug APK, and uploads the APK artifact for 14 days after a successful build.
 
@@ -38,7 +39,7 @@ A remote-first Android TV gaming frontend for a user's own legally obtained retr
 7. Recently Added and Play Next shelves. **(Implemented)**
 
 ## Priority 2 - Android TV experience
-8. D-pad focus and Back behavior audit, focus restoration, accessibility sizing, high contrast, and reduced motion. **(Implemented for navigation, focus restoration, and Back; visual accessibility passes remain incremental.)**
+8. D-pad focus and Back behavior audit, focus restoration, accessibility sizing, high contrast, and reduced motion. **(Implemented)**
 9. Settings and diagnostics: app/Android versions, detected emulators, folder permission status, scan errors, and privacy-safe export. **(Implemented)**
 10. Installed Android game launcher: enumerate launchable games visible to the app and launch without downloading or modifying game packages. **(Implemented)**
 11. Roblox launcher resilience: distinguish installed, not installed, and installed-but-not-launchable states; add compatibility help and device-side testing. **(Implemented; physical-device verification is still blocked by hardware.)**

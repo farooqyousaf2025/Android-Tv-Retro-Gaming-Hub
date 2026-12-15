@@ -40,6 +40,7 @@ import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.data.local.GameEntity
 import com.couchretro.hub.ui.app.AppUiState
 import com.couchretro.hub.ui.common.GameCard
+import com.couchretro.hub.ui.common.LocalAppearance
 import com.couchretro.hub.ui.common.TvTextButton
 import com.couchretro.hub.ui.theme.Background
 import com.couchretro.hub.ui.theme.TextPrimary
@@ -131,15 +132,18 @@ fun LibraryScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             var searchFocused by remember(console.id) { mutableStateOf(false) }
+            val appearance = LocalAppearance.current
+            val ring = appearance.focusRing
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .background(Color(0xFF202A38))
                     .then(
-                        if (searchFocused) {
-                            Modifier.border(2.dp, Color.White)
-                        } else {
-                            Modifier
+                        when {
+                            searchFocused -> Modifier.border(ring.width, ring.color)
+                            appearance.highContrastFocus ->
+                                Modifier.border(2.dp, ring.color.copy(alpha = 0.55f))
+                            else -> Modifier
                         },
                     )
                     .padding(horizontal = 14.dp, vertical = 12.dp),

@@ -43,6 +43,7 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import com.couchretro.hub.R
 import com.couchretro.hub.data.apps.InstalledApp
+import com.couchretro.hub.ui.common.LocalAppearance
 import com.couchretro.hub.ui.theme.Background
 import com.couchretro.hub.ui.theme.TextPrimary
 import com.couchretro.hub.ui.theme.TextSecondary
@@ -145,6 +146,7 @@ private fun InstalledAppCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
+    val ring = LocalAppearance.current.focusRing
     val initial = app.label.trim().firstOrNull()?.uppercase() ?: "?"
     val accent = Color(0xFF4C6FFF)
 
@@ -159,7 +161,7 @@ private fun InstalledAppCard(
             )
             .then(
                 if (focused) {
-                    Modifier.border(3.dp, Color.White, RoundedCornerShape(14.dp))
+                    Modifier.border(ring.width, ring.color, RoundedCornerShape(14.dp))
                 } else {
                     Modifier
                 },

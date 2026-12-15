@@ -19,6 +19,8 @@ import com.couchretro.hub.data.diagnostics.ScanIssue
 import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.data.local.FolderEntity
 import com.couchretro.hub.data.local.GameEntity
+import com.couchretro.hub.data.preferences.AppearancePreferences
+import com.couchretro.hub.data.preferences.AppearanceSettings
 import com.couchretro.hub.data.repository.LibraryRepository
 import com.couchretro.hub.data.repository.ScanProgress
 import com.couchretro.hub.data.repository.ScanStage
@@ -56,6 +58,10 @@ data class AppUiState(
     val scanIssues: List<ScanIssue> = emptyList(),
     /** Apps and games with a launcher entry on this device. */
     val installedApps: List<InstalledApp> = emptyList(),
+    /** Wider, warmer focus outlines chosen in Settings. */
+    val highContrastFocus: Boolean = false,
+    /** Skips card and header transitions, or Android's animator scale is off. */
+    val reduceMotion: Boolean = false,
 )
 
 private data class LibraryState(
@@ -73,6 +79,12 @@ private data class UiCoreState(
     val emulators: List<InstalledEmulator>,
 )
 
+private data class UiSettingsState(
+    val installedApps: List<InstalledApp>,
+    val appearance: AppearanceSettings,
+    val emulatorPrefsVersion: Int,
+)
+
 class AppViewModel(
     private val repository: LibraryRepository,
     private val emulatorLauncher: EmulatorLauncher,
@@ -80,6 +92,7 @@ class AppViewModel(
     private val diagnosticsExporter: DiagnosticsExporter,
     private val installedAppCatalog: InstalledAppCatalog,
     private val backupStore: LibraryBackupStore,
+    private val appearancePreferences: AppearancePreferences,
 ) : ViewModel() {
     val diagnosticsEnvironment: DiagnosticsEnvironment = diagnosticsExporter.environment()
 
@@ -89,6 +102,7 @@ class AppViewModel(
     private val installedEmulators = MutableStateFlow<List<InstalledEmulator>>(emptyList())
     private val scanIssues = MutableStateFlow<List<ScanIssue>>(emptyList())
     private val installedApps = MutableStateFlow<List<InstalledApp>>(emptyList())
+    private val appearance = MutableStateFlow(appearancePreferences.load())
     private val emulatorPrefsVersion = MutableStateFlow(0)
     private val folderAccessRefresh = MutableStateFlow(0)
     private val foldersNeedingAccess = combine(
@@ -129,13 +143,24 @@ class AppViewModel(
         )
     }
 
+    private val uiSettingsState = combine(
+        installedApps,
+        appearance,
+        emulatorPrefsVersion,
+    ) { apps, look, prefsVersion ->
+        UiSettingsState(
+            installedApps = apps,
+            appearance = look,
+            emulatorPrefsVersion = prefsVersion,
+        )
+    }
+
     val uiState = combine(
         uiCoreState,
-        emulatorPrefsVersion,
+        uiSettingsState,
         foldersNeedingAccess,
         scanIssues,
-        installedApps,
-    ) { core, prefsVersion, revokedFolders, issues, apps ->
+    ) { core, settings, revokedFolders, issues ->
         AppUiState(
             games = core.library.games,
             platformCounts = core.library.platformCounts,
@@ -145,10 +170,12 @@ class AppViewModel(
             selectedGame = core.library.games.firstOrNull { it.uri == core.selectedUri },
             scanProgress = core.progress,
             message = core.message,
-            emulatorPrefsVersion = prefsVersion,
+            emulatorPrefsVersion = settings.emulatorPrefsVersion,
             foldersNeedingAccess = revokedFolders,
             scanIssues = issues,
-            installedApps = apps,
+            installedApps = settings.installedApps,
+            highContrastFocus = settings.appearance.highContrastFocus,
+            reduceMotion = settings.appearance.reduceMotion,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -289,6 +316,16 @@ class AppViewModel(
         message.value = value
     }
 
+    fun setHighContrastFocus(enabled: Boolean) {
+        appearancePreferences.setHighContrastFocus(enabled)
+        appearance.update { it.copy(highContrastFocus = enabled) }
+    }
+
+    fun setReduceMotion(enabled: Boolean) {
+        appearancePreferences.setReduceMotion(enabled)
+        appearance.update { it.copy(reduceMotion = enabled) }
+    }
+
     fun exportDiagnostics(uri: Uri) {
         val state = uiState.value
         val snapshot = DiagnosticsSnapshot(
@@ -346,7 +383,8 @@ class AppViewModel(
         }
     }
 
-    private fun recordScanIssue(scanMessage: String) {        scanIssues.update { issues ->
+    private fun recordScanIssue(scanMessage: String) {
+        scanIssues.update { issues ->
             (issues + ScanIssue(scanMessage, System.currentTimeMillis()))
                 .takeLast(MAX_SCAN_ISSUES)
         }
@@ -428,6 +466,7 @@ class AppViewModel(
                     diagnosticsExporter = container.diagnosticsExporter,
                     installedAppCatalog = container.installedAppCatalog,
                     backupStore = container.backupStore,
+                    appearancePreferences = container.appearancePreferences,
                 )
             }
         }

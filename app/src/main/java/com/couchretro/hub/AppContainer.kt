@@ -10,6 +10,7 @@ import com.couchretro.hub.data.apps.InstalledAppCatalog
 import com.couchretro.hub.data.backup.LibraryBackupStore
 import com.couchretro.hub.data.local.LibraryDatabase
 import com.couchretro.hub.data.diagnostics.DiagnosticsExporter
+import com.couchretro.hub.data.preferences.AppearancePreferences
 import com.couchretro.hub.data.repository.LibraryRepository
 import com.couchretro.hub.emulator.EmulatorLauncher
 import com.couchretro.hub.emulator.EmulatorPreferences
@@ -42,6 +43,10 @@ class AppContainer(context: Context) {
 
     val backupStore: LibraryBackupStore by lazy {
         LibraryBackupStore(appContext)
+    }
+
+    val appearancePreferences: AppearancePreferences by lazy {
+        AppearancePreferences(appContext)
     }
 }
 

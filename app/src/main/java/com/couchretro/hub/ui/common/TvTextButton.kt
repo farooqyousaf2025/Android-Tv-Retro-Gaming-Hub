@@ -1,6 +1,7 @@
 package com.couchretro.hub.ui.common
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -28,6 +29,8 @@ fun TvTextButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
+    val appearance = LocalAppearance.current
+    val ring = appearance.focusRing
 
     Text(
         text = text,
@@ -41,6 +44,13 @@ fun TvTextButton(
                     focused -> Primary.copy(alpha = 0.18f)
                     selected -> Primary.copy(alpha = 0.08f)
                     else -> Color.Transparent
+                },
+            )
+            .then(
+                if (focused && appearance.highContrastFocus) {
+                    Modifier.border(2.dp, ring.color, RoundedCornerShape(8.dp))
+                } else {
+                    Modifier
                 },
             )
             .clickable(

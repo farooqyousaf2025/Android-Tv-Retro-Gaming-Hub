@@ -53,6 +53,18 @@ The same screen opens a controller test that lists the input devices Android rep
 Save-state support is not implemented. `SAVE_STATE_RESEARCH.md` records why: the launch-target emulators do not expose a documented, permission-safe interface for state management, and CouchRetro will not read app-private files or automate emulator UIs.
 
 
+## Accessibility and TV input
+
+Settings & diagnostics includes two display options that apply immediately and are stored on the device:
+
+- **High-contrast focus** widens card and button focus outlines and switches them to a warm colour.
+- **Reduce motion** skips card scaling and background transitions. CouchRetro also honours Android's system "remove animations" setting, so the OS toggle is enough on its own.
+
+Navigation is designed for a D-pad remote: Back returns to the previous screen, Home starts focus on the first game shelf or the empty-state action, and the controller test screen shows exactly which buttons and axes Android reports to games.
+
+Some Android TV devices ship without a system file picker. Folder, diagnostics, and metadata actions degrade gracefully: CouchRetro shows "No system file picker is available on this device" instead of crashing. On those devices, use **Scan this device** to add games from shared storage, or install a file manager that provides the document picker before exporting or importing metadata files. CouchRetro never asks for broad storage permissions as a workaround.
+
+
 ## Automated Android TV emulator smoke test
 
 GitHub Actions runs a dedicated Android 14 (API 34) Android TV x86 emulator smoke test on pushes to `main` and via manual workflow dispatch. The workflow enables KVM permissions, verifies hardware-acceleration availability, builds the debug APK and runs JVM unit tests, then starts a 1080p TV-profile emulator with a 15-minute boot timeout. It installs CouchRetro, launches the package, sends D-pad key events, checks that the app process remains alive, and captures a screenshot artifact when startup succeeds. Failure diagnostics collect ADB and logcat output. This is CI emulator coverage, not a substitute for testing on a physical Android TV or validating every remote-control focus path, emulator integration, and TV-specific rendering behavior.

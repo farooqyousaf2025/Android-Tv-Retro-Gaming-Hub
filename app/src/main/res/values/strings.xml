@@ -77,4 +77,10 @@
 <string name="controller_kind_dpad">D-pad</string>
 <string name="controller_kind_keyboard">Keyboard</string>
 <string name="controller_kind_other">Other</string>
+<string name="appearance_section">Appearance</string>
+<string name="high_contrast_focus">High-contrast focus</string>
+<string name="reduce_motion">Reduce motion</string>
+<string name="appearance_help">High-contrast focus widens card outlines and uses a warm colour. Reduce motion skips card and background transitions, and CouchRetro already follows Android\'s remove-animations setting. These options are stored on this device only.</string>
+<string name="setting_on">On</string>
+<string name="setting_off">Off</string>
 </resources>

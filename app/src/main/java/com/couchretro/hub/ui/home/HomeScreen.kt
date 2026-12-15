@@ -3,6 +3,8 @@ package com.couchretro.hub.ui.home
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ import com.couchretro.hub.ui.app.AppViewModel
 import com.couchretro.hub.ui.common.ConsoleCard
 import com.couchretro.hub.ui.common.EmptyLibrary
 import com.couchretro.hub.ui.common.GameCard
+import com.couchretro.hub.ui.common.LocalAppearance
 import com.couchretro.hub.ui.common.SectionHeader
 import com.couchretro.hub.ui.common.TvTextButton
 import com.couchretro.hub.ui.common.launchSaf
@@ -109,8 +111,10 @@ fun HomeScreen(
             .distinctBy { it.first }
             .map { it.second }
     }
+    val appearance = LocalAppearance.current
     val accent by animateColorAsState(
         targetValue = Color(focusedConsole.accentColor).copy(alpha = 0.22f),
+        animationSpec = if (appearance.reduceMotion) snap() else tween(durationMillis = 300),
         label = "homeAccent",
     )
 
