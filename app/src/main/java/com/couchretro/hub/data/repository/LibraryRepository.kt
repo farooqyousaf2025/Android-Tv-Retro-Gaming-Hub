@@ -6,6 +6,10 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import androidx.room.withTransaction
+import com.couchretro.hub.data.backup.BackupApplyResult
+import com.couchretro.hub.data.backup.BackupFolder
+import com.couchretro.hub.data.backup.BackupGame
+import com.couchretro.hub.data.backup.LibraryBackup
 import com.couchretro.hub.data.local.FolderEntity
 import com.couchretro.hub.data.local.GameDao
 import com.couchretro.hub.data.local.GameEntity
@@ -156,6 +160,96 @@ class LibraryRepository(
             uri = uri,
             playedAt = System.currentTimeMillis(),
             durationMillis = durationMillis.coerceAtLeast(0),
+        )
+    }
+
+    /** Snapshot of user-visible metadata. ROM and BIOS contents are never included. */
+    suspend fun buildBackup(): LibraryBackup = withContext(Dispatchers.IO) {
+        LibraryBackup(
+            exportedAt = System.currentTimeMillis(),
+            folders = folderDao.getAll().map { folder ->
+                BackupFolder(
+                    uri = folder.uri,
+                    displayName = folder.displayName,
+                    sourceType = folder.sourceType,
+                    addedAt = folder.addedAt,
+                )
+            },
+            games = gameDao.getAll().map { game ->
+                BackupGame(
+                    uri = game.uri,
+                    fileName = game.fileName,
+                    displayName = game.displayName,
+                    platform = game.platform,
+                    favorite = game.favorite,
+                    playTimeMillis = game.playTimeMillis,
+                    lastPlayedAt = game.lastPlayedAt,
+                    releaseYear = game.releaseYear,
+                    metadataSource = game.metadataSource,
+                    coverUrl = game.coverUrl,
+                    description = game.description,
+                )
+            },
+        )
+    }
+
+    /**
+     * Applies a backup to the current library. Games are matched by URI, so
+     * metadata lands only on files that are present on this device; entries
+     * are never created from a backup alone.
+     */
+    suspend fun applyBackup(backup: LibraryBackup): BackupApplyResult = withContext(Dispatchers.IO) {
+        var restoredFolders = 0
+        backup.folders.forEach { saved ->
+            if (saved.uri.isBlank()) return@forEach
+            folderDao.upsert(
+                FolderEntity(
+                    uri = saved.uri,
+                    displayName = saved.displayName,
+                    addedAt = saved.addedAt.takeIf { it > 0 } ?: System.currentTimeMillis(),
+                    sourceType = saved.sourceType.ifBlank { "tree" },
+                ),
+            )
+            restoredFolders += 1
+        }
+
+        var matched = 0
+        var missing = 0
+        val now = System.currentTimeMillis()
+        backup.games.forEach { saved ->
+            val existing = gameDao.findByUri(saved.uri)
+            if (existing == null) {
+                missing += 1
+                return@forEach
+            }
+            matched += 1
+            val restoredCover = existing.coverUrl ?: saved.coverUrl
+            val restoredDescription = existing.description ?: saved.description
+            val restoredYear = existing.releaseYear ?: saved.releaseYear
+            val restoredSource = existing.metadataSource ?: saved.metadataSource
+            val hasMetadata = restoredCover != null || restoredDescription != null ||
+                restoredYear != null || restoredSource != null
+            gameDao.upsertAll(
+                listOf(
+                    existing.copy(
+                        favorite = saved.favorite,
+                        playTimeMillis = maxOf(existing.playTimeMillis, saved.playTimeMillis),
+                        lastPlayedAt = listOfNotNull(existing.lastPlayedAt, saved.lastPlayedAt)
+                            .maxOrNull(),
+                        coverUrl = restoredCover,
+                        description = restoredDescription,
+                        releaseYear = restoredYear,
+                        metadataSource = restoredSource,
+                        metadataUpdatedAt = existing.metadataUpdatedAt
+                            ?: if (hasMetadata) now else null,
+                    ),
+                ),
+            )
+        }
+        BackupApplyResult(
+            matchedGames = matched,
+            missingGames = missing,
+            restoredFolders = restoredFolders,
         )
     }
 
@@ -481,6 +575,8 @@ class LibraryRepository(
             lastPlayedAt = previous?.lastPlayedAt,
             playTimeMillis = previous?.playTimeMillis ?: 0,
             metadataUpdatedAt = previous?.metadataUpdatedAt ?: metadata?.let { now },
+            metadataSource = previous?.metadataSource
+                ?: metadata?.coverUrl?.let { "Libretro" },
             addedAt = previous?.addedAt ?: now,
         )
     }

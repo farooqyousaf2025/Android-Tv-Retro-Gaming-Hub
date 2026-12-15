@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-<string name="app_name">CouchRetro</string><string name="home_title">Your game library</string><string name="add_games">Add games</string><string name="scan_device">Scan this device</string><string name="rescan">Rescan</string><string name="continue_playing">Continue playing</string><string name="consoles">Consoles</string><string name="favorites">Favorites</string><string name="folders">Folders</string><string name="no_games_title">Your library is empty</string><string name="no_games_body">Add a USB drive or a folder with ROM files. CouchRetro scans it and finds cover art.</string><string name="scanning_title">Scanning library</string><string name="scanning_in_progress">Scanning...</string><string name="scanning_files">%1$d files checked</string><string name="scanning_roms">%1$d games found</string><string name="cancel">Cancel</string><string name="close">Close</string><string name="play">Play</string><string name="favorite">Favorite</string><string name="remove_favorite">Remove favorite</string><string name="back">Back</string><string name="all_games">All games</string><string name="recently_played">Recently played</string>
-    <string name="recently_added">Recently added</string><string name="no_games_console">No games for this console yet.</string><string name="install_emulator">Install %1$s</string><string name="emulator_missing">%1$s is not installed.</string><string name="emulators_installed">Emulators: %1$s</string><string name="no_emulators">No supported emulator installed</string><string name="folder_removed">Folder removed</string><string name="scan_complete">%1$d games found in %2$s</string><string name="scan_failed">Scan failed: %1$s</string><string name="unknown_error">Something went wrong.</string><string name="game_size">%1$s MB</string><string name="game_year">%1$d</string><string name="game_year_label">Release year</string><string name="game_size_label">Size</string><string name="emulator_label">Emulator</string><string name="crc32_label">CRC32</string><string name="no_description">No description available.</string><string name="game_count">%1$d games</string><string name="crc32">CRC32: %1$s</string><string name="remove_folder">Remove %1$s</string><string name="remove_folder_action">Remove</string>
+<string name="app_name">CouchRetro</string><string name="home_title">Your game library</string><string name="add_games">Add games</string><string name="scan_device">Scan this device</string><string name="rescan">Rescan</string><string name="continue_playing">Continue playing</string><string name="play_next">Play Next</string><string name="apps_button">Apps &amp; games</string><string name="apps_title">Installed apps &amp; games</string><string name="apps_subtitle">Launch apps already installed on this device. CouchRetro does not download or modify them.</string><string name="apps_count">%1$d apps</string><string name="apps_empty">No launchable apps were found on this device.</string><string name="refresh">Refresh</string><string name="consoles">Consoles</string><string name="favorites">Favorites</string><string name="folders">Folders</string><string name="no_games_title">Your library is empty</string><string name="no_games_body">Add a USB drive or a folder with ROM files. CouchRetro scans it and finds cover art.</string><string name="scanning_title">Scanning library</string><string name="scanning_in_progress">Scanning...</string><string name="scanning_files">%1$d files checked</string><string name="scanning_roms">%1$d games found</string><string name="cancel">Cancel</string><string name="close">Close</string><string name="play">Play</string><string name="favorite">Favorite</string><string name="remove_favorite">Remove favorite</string><string name="back">Back</string><string name="all_games">All games</string><string name="recently_played">Recently played</string>
+    <string name="recently_added">Recently added</string><string name="no_games_console">No games for this console yet.</string><string name="install_emulator">Install %1$s</string><string name="emulator_missing">%1$s is not installed.</string><string name="emulators_installed">Emulators: %1$s</string><string name="no_emulators">No supported emulator installed</string><string name="folder_removed">Folder removed</string><string name="scan_complete">%1$d games found in %2$s</string><string name="scan_failed">Scan failed: %1$s</string><string name="unknown_error">Something went wrong.</string><string name="game_size">%1$s MB</string><string name="game_year">%1$d</string><string name="game_year_label">Release year</string><string name="game_size_label">Size</string>
+<string name="game_format_label">Format</string>
+<string name="game_region_label">Region</string>
+<string name="game_disc_label">Disc</string>
+<string name="game_disc_value">Disc %1$d</string>
+<string name="game_disc_of">%1$d of %2$d</string>
+<string name="game_metadata_label">Metadata</string>
+<string name="metadata_unknown">Unknown source</string>
+<string name="emulator_not_installed">%1$s (not installed)</string><string name="emulator_label">Emulator</string><string name="crc32_label">CRC32</string><string name="no_description">No description available.</string><string name="game_count">%1$d games</string><string name="crc32">CRC32: %1$s</string><string name="remove_folder">Remove %1$s</string><string name="remove_folder_action">Remove</string>
 <string name="emulator_for_console">Console emulator: %1$s</string>
 <string name="emulator_for_game">This game: %1$s</string>
 <string name="use_console_setting">Use console setting</string>
@@ -32,5 +40,41 @@
 <string name="no_scan_issues">No recent scan issues.</string>
 <string name="export_diagnostics">Export diagnostics</string>
 <string name="export_help">The export contains app/device versions, folder access status, detected emulators, and scan messages. It never includes file paths, folder names, or game titles.</string>
-<string name="roblox_title">Roblox</string><string name="roblox_open">Open official Roblox app</string><string name="roblox_install">Get Roblox from Google Play</string><string name="roblox_help">TV compatibility help</string><string name="roblox_help_message">If Google Play says Roblox is not compatible with this TV, CouchRetro cannot remove that restriction. Options: play on a compatible phone or tablet and cast or mirror its screen; connect a compatible PC to the TV with HDMI; or use an officially supported Android TV device. Sideloading is not guaranteed to work and should only use the official app package from a trusted source.</string><string name="roblox_installed_description">Installed - Opens separately from CouchRetro. Internet connection required.</string><string name="roblox_not_installed_description">Not detected - Availability depends on your Android TV model and region.</string><string name="roblox_launch_failed">Unable to open Roblox. Try launching it from your TV app list.</string><string name="roblox_store_unavailable">Google Play is unavailable on this device.</string>
+<string name="roblox_title">Roblox</string>
+<string name="roblox_open">Open official Roblox app</string>
+<string name="roblox_install">Get Roblox from Google Play</string>
+<string name="roblox_no_launcher_entry">Installed - no TV launcher entry</string>
+<string name="roblox_help">TV compatibility help</string>
+<string name="roblox_help_message">If Google Play says Roblox is not compatible with this TV, CouchRetro cannot remove that restriction. Options: play on a compatible phone or tablet and cast or mirror its screen; connect a compatible PC to the TV with HDMI; or use an officially supported Android TV device. Sideloading is not guaranteed to work and should only use the official app package from a trusted source.</string>
+<string name="roblox_installed_description">Installed - Opens separately from CouchRetro. Internet connection required.</string>
+<string name="roblox_not_installed_description">Not detected - Availability depends on your Android TV model and region.</string>
+<string name="roblox_no_launcher_entry_description">Installed, but this build has no TV launcher entry, so CouchRetro cannot start it. Open Roblox from your TV app list or a supported device.</string>
+<string name="roblox_not_launchable_message">Roblox is installed but cannot be opened from CouchRetro. This build has no TV launcher entry. Check your TV app list, or open TV compatibility help.</string>
+<string name="roblox_launch_failed">Unable to open Roblox. Try launching it from your TV app list.</string>
+<string name="roblox_store_unavailable">Google Play is unavailable on this device.</string>
+<string name="apps_count_one">%1$d app</string>
+<string name="more_section">More</string>
+<string name="game_count_one">%1$d game</string>
+<string name="metadata_backup_section">Library metadata</string>
+<string name="backup_export">Export metadata</string>
+<string name="backup_import">Import metadata</string>
+<string name="metadata_backup_help">Saves favorites, play time, and scraped metadata as a small text file. ROMs, BIOS files, firmware, and save data are never included. Import matches games and folders by their current location, so re-scan the same folders first.</string>
+<string name="controller_section">Controller</string>
+<string name="controller_test_open">Test controller</string>
+<string name="controller_test_title">Controller test</string>
+<string name="controller_test_subtitle">Input devices as Android reports them to games</string>
+<string name="controller_devices">Detected input devices</string>
+<string name="controller_no_devices">No gamepads or keyboards detected.</string>
+<string name="controller_input">Live input</string>
+<string name="controller_press_hint">Press buttons, move sticks, or use the remote. Press Back to leave.</string>
+<string name="controller_waiting">Waiting for input...</string>
+<string name="controller_pressed">pressed</string>
+<string name="controller_released">released</string>
+<string name="controller_test_help">This screen only reports what Android already sends to games. Nothing is remapped or stored. If a button is missing here, an emulator cannot receive it either.</string>
+<string name="controller_device_id">Device %1$d</string>
+<string name="controller_kind_gamepad">Gamepad</string>
+<string name="controller_kind_joystick">Joystick</string>
+<string name="controller_kind_dpad">D-pad</string>
+<string name="controller_kind_keyboard">Keyboard</string>
+<string name="controller_kind_other">Other</string>
 </resources>

@@ -6,6 +6,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,12 +20,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -34,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import com.couchretro.hub.R
+import com.couchretro.hub.data.library.GameGrouper
 import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.data.local.FolderEntity
 import com.couchretro.hub.data.local.GameEntity
@@ -56,9 +63,21 @@ fun HomeScreen(
     onConsoleClick: (Console) -> Unit,
     onFreeGamesClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    onAppsClick: () -> Unit,
 ) {
     var focusedConsole by remember { mutableStateOf(Console.NES) }
     var folderAwaitingAccess by remember { mutableStateOf<FolderEntity?>(null) }
+    val firstShelfFocus = remember { FocusRequester() }
+    val emptyStateFocus = remember { FocusRequester() }
+    // Land on something actionable instead of the Roblox banner, which sits above
+    // the shelves and would otherwise be the first focusable element on the screen.
+    LaunchedEffect(uiState.games.isEmpty()) {
+        val target = if (uiState.games.isEmpty()) emptyStateFocus else firstShelfFocus
+        repeat(6) {
+            withFrameNanos { }
+            if (runCatching { target.requestFocus() }.isSuccess) return@LaunchedEffect
+        }
+    }
     val pickerUnavailable = stringResource(R.string.file_picker_unavailable)
     val addFolderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
@@ -77,6 +96,18 @@ fun HomeScreen(
     }
     val consolesWithGames = Console.entries.filter { console ->
         (uiState.platformCounts[console.id] ?: 0) > 0
+    }
+    // Collapse multi-disc sets into a single shelf entry, keeping the first
+    // matching disc so shelf ordering (recent, newest) still makes sense.
+    val groupKeyByUri = remember(uiState.games) {
+        GameGrouper.group(uiState.games)
+            .flatMap { group -> group.games.map { it.uri to group.key } }
+            .toMap()
+    }
+    val collapseDiscs: (List<GameEntity>) -> List<GameEntity> = { games ->
+        games.mapNotNull { game -> groupKeyByUri[game.uri]?.let { it to game } }
+            .distinctBy { it.first }
+            .map { it.second }
     }
     val accent by animateColorAsState(
         targetValue = Color(focusedConsole.accentColor).copy(alpha = 0.22f),
@@ -130,6 +161,10 @@ fun HomeScreen(
                 Button(onClick = onSettingsClick) {
                     Text(stringResource(R.string.settings))
                 }
+                Spacer(Modifier.width(10.dp))
+                Button(onClick = onAppsClick) {
+                    Text(stringResource(R.string.apps_button))
+                }
             }
 
             Text(
@@ -146,41 +181,49 @@ fun HomeScreen(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
             )
 
-            RobloxLauncher(
-                onMessage = viewModel::showMessage,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-            )
-
             if (uiState.games.isEmpty()) {
-                EmptyLibrary(
-                    onAddGames = launchAddFolder,
-                    onScanDevice = viewModel::scanDeviceStorage,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    EmptyLibrary(
+                        onAddGames = launchAddFolder,
+                        onScanDevice = viewModel::scanDeviceStorage,
+                        modifier = Modifier.weight(1f),
+                        focusRequester = emptyStateFocus,
+                    )
+                    RobloxLauncher(
+                        onMessage = viewModel::showMessage,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    )
+                }
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 28.dp),
                 ) {
-                    if (uiState.recentGames.isNotEmpty()) {
+                    val playNext = collapseDiscs(
+                        uiState.recentGames + uiState.games.filter { it.favorite },
+                    ).take(12)
+                    if (playNext.isNotEmpty()) {
                         item {
                             GameShelf(
-                                title = stringResource(R.string.continue_playing),
-                                games = uiState.recentGames,
+                                title = stringResource(R.string.play_next),
+                                games = playNext,
                                 onGameClick = viewModel::showGame,
+                                initialFocusRequester = firstShelfFocus,
                             )
                         }
                     }
 
-                    val recentlyAdded = uiState.games
-                        .sortedByDescending { it.addedAt }
-                        .take(12)
+                    val recentlyAdded = collapseDiscs(
+                        uiState.games.sortedByDescending { it.addedAt },
+                    ).take(12)
                     if (recentlyAdded.isNotEmpty()) {
                         item {
                             GameShelf(
                                 title = stringResource(R.string.recently_added),
                                 games = recentlyAdded,
                                 onGameClick = viewModel::showGame,
+                                initialFocusRequester =
+                                    if (playNext.isEmpty()) firstShelfFocus else null,
                             )
                         }
                     }
@@ -202,7 +245,7 @@ fun HomeScreen(
                         }
                     }
 
-                    val favorites = uiState.games.filter { it.favorite }
+                    val favorites = collapseDiscs(uiState.games.filter { it.favorite })
                     if (favorites.isNotEmpty()) {
                         item {
                             GameShelf(
@@ -237,6 +280,16 @@ fun HomeScreen(
                             }
                         }
                     }
+
+                    // Kept at the end of the list so the Roblox tile never sits
+                    // between the header and the library in the D-pad path.
+                    item {
+                        SectionHeader(title = stringResource(R.string.more_section))
+                        RobloxLauncher(
+                            onMessage = viewModel::showMessage,
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                        )
+                    }
                 }
             }
         }
@@ -248,16 +301,22 @@ private fun GameShelf(
     title: String,
     games: List<GameEntity>,
     onGameClick: (String) -> Unit,
+    initialFocusRequester: FocusRequester? = null,
 ) {
     SectionHeader(title = title)
     LazyRow(
         contentPadding = PaddingValues(horizontal = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        items(games, key = { it.uri }) { game ->
+        itemsIndexed(games, key = { _, game -> game.uri }) { index, game ->
             GameCard(
                 game = game,
                 onClick = { onGameClick(game.uri) },
+                modifier = if (index == 0 && initialFocusRequester != null) {
+                    Modifier.focusRequester(initialFocusRequester)
+                } else {
+                    Modifier
+                },
             )
         }
     }

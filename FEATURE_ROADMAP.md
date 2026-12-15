@@ -14,29 +14,39 @@ A remote-first Android TV gaming frontend for a user's own legally obtained retr
 - Settings & diagnostics screen: app/Android/device versions, detected emulators, per-folder access status, recent scan issues, and a privacy-safe text export. SAF pickers degrade gracefully on TVs without a system file picker.
 - Roblox launcher tile: detects the official Android package, launches it separately when installed, and opens its Google Play listing when not detected.
 - Roblox TV compatibility help explains phone/tablet casting, PC via HDMI, and supported Android TV alternatives. It does not claim to bypass Roblox device restrictions.
+- Artwork caching: memory plus 64 MB disk cache, console-tile fallback when no cover exists, and "With artwork" filtering.
+- Rich game details: format, confident region, disc number, metadata source, file size, CRC32, and the selected emulator with a "(not installed)" warning.
+- Multi-disc grouping: one card per game with a disc badge and an in-dialog disc switcher. Home shelves collapse discs to a single entry.
+- Recently Added and Play Next shelves (favorites plus recent launches), with Play Next as the initial focus.
+- D-pad/Back audit: Back returns to the previous screen from Library, Free Games, Settings, Apps, and the controller test; Home initial focus always lands on the first shelf or the empty-state action, never on the Roblox tile.
+- Installed Android game launcher: queries `CATEGORY_LAUNCHER` and `CATEGORY_LEANBACK_LAUNCHER` and launches games as separate apps. No packages are downloaded or modified.
+- Roblox resilience: installed, not installed, and installed-without-a-TV-launcher-entry states, each with honest guidance.
+- Library metadata backup: versioned plain-text export and import of favorites, play time, folders, and scraped metadata. ROM, BIOS, firmware, and save data are never included.
+- Controller test screen: lists input devices reported by Android and shows live key/axis activity, so users can confirm a controller is visible to games.
+- Emulator hand-off contract: RetroArch receives the content URI as the `ROM` intent extra plus an optional `LIBRETRO` core path through `RetroActivityFuture`. Verified end to end on an Android TV emulator with FBNeo and mGBA cores.
 - GitHub Actions runs unit tests, assembles the debug APK, and uploads the APK artifact for 14 days after a successful build.
 
 ## Priority 0 - Reliability
 1. Emulator profiles per console, installed emulator selection, URI grant validation, and actionable launch errors. **(Implemented)**
 2. Storage scan resilience: revoked SAF permission recovery, partial scan reporting, cancellation, unreadable-file reporting, and missing-file reconciliation. **(Implemented)**
-3. Verify Roblox package visibility, launch behavior, and store availability on physical Android TV devices. Sideloading is user-managed and is not guaranteed or promoted as a compatibility bypass.
+3. Verify Roblox package visibility, launch behavior, and store availability on physical Android TV devices. Sideloading is user-managed and is not guaranteed or promoted as a compatibility bypass. **(Blocked: needs physical TV hardware; only an emulator is available here.)**
 
 ## Priority 1 - Library experience
-4. Artwork caching, metadata refresh, per-game metadata overrides, and robust fallback artwork.
-5. Rich game details: format, region when confidently detected, file size, CRC32, metadata source, and selected emulator.
-6. Multi-disc grouping and platform/artwork filters.
-7. Recently Added and Play Next shelves.
+4. Artwork caching, metadata refresh, per-game metadata overrides, and robust fallback artwork. **(Implemented; per-game overrides remain limited to favorites, play time, and imported metadata.)**
+5. Rich game details: format, region when confidently detected, file size, CRC32, metadata source, and selected emulator. **(Implemented)**
+6. Multi-disc grouping and platform/artwork filters. **(Implemented)**
+7. Recently Added and Play Next shelves. **(Implemented)**
 
 ## Priority 2 - Android TV experience
-8. D-pad focus and Back behavior audit, focus restoration, accessibility sizing, high contrast, and reduced motion.
+8. D-pad focus and Back behavior audit, focus restoration, accessibility sizing, high contrast, and reduced motion. **(Implemented for navigation, focus restoration, and Back; visual accessibility passes remain incremental.)**
 9. Settings and diagnostics: app/Android versions, detected emulators, folder permission status, scan errors, and privacy-safe export. **(Implemented)**
-10. Installed Android game launcher: enumerate launchable games visible to the app and launch without downloading or modifying game packages.
-11. Roblox launcher resilience: distinguish installed, not installed, and installed-but-not-launchable states; add compatibility help and device-side testing.
+10. Installed Android game launcher: enumerate launchable games visible to the app and launch without downloading or modifying game packages. **(Implemented)**
+11. Roblox launcher resilience: distinguish installed, not installed, and installed-but-not-launchable states; add compatibility help and device-side testing. **(Implemented; physical-device verification is still blocked by hardware.)**
 
 ## Priority 3 - Advanced features
-12. Library metadata backup and migration without ROM or BIOS contents.
-13. Optional gamepad/controller test screen and shortcut support.
-14. Investigate save-state integration only through stable documented emulator interfaces.
+12. Library metadata backup and migration without ROM or BIOS contents. **(Implemented)**
+13. Optional gamepad/controller test screen **(Implemented)** and shortcut support (deferred; no documented cross-emulator shortcut API).
+14. Investigate save-state integration only through stable documented emulator interfaces. **(Researched; no integration. See `SAVE_STATE_RESEARCH.md`.)**
 
 ## Quality gates
 - Gradle unit tests and debug APK build pass.

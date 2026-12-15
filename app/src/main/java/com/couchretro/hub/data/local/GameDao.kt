@@ -25,6 +25,9 @@ interface GameDao {
     @Query("SELECT * FROM games WHERE sourceTreeUri = :treeUri")
     suspend fun getBySourceTree(treeUri: String): List<GameEntity>
 
+    @Query("SELECT * FROM games")
+    suspend fun getAll(): List<GameEntity>
+
     @Query("SELECT platform, COUNT(*) AS gameCount FROM games GROUP BY platform")
     fun observePlatformCounts(): Flow<List<PlatformCount>>
 

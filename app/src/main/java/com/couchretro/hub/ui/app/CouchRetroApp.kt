@@ -14,9 +14,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.couchretro.hub.data.local.Console
+import com.couchretro.hub.ui.apps.InstalledAppsScreen
 import com.couchretro.hub.ui.common.GameDetailsDialog
 import com.couchretro.hub.ui.common.MessageBanner
 import com.couchretro.hub.ui.common.ScanDialog
+import com.couchretro.hub.ui.controller.ControllerTestScreen
 import com.couchretro.hub.ui.freegames.FreeGamesScreen
 import com.couchretro.hub.ui.home.HomeScreen
 import com.couchretro.hub.ui.library.LibraryScreen
@@ -39,6 +41,15 @@ fun CouchRetroApp(viewModel: AppViewModel) {
                     onConsoleClick = { console -> navController.navigate("library/${console.id}") },
                     onFreeGamesClick = { navController.navigate("free-games") },
                     onSettingsClick = { navController.navigate("settings") },
+                    onAppsClick = { navController.navigate("apps") },
+                )
+            }
+            composable("apps") {
+                InstalledAppsScreen(
+                    apps = uiState.installedApps,
+                    onBack = { navController.popBackStack() },
+                    onLaunch = viewModel::launchInstalledApp,
+                    onRefresh = viewModel::refreshInstalledApps,
                 )
             }
             composable("free-games") {
@@ -53,8 +64,14 @@ fun CouchRetroApp(viewModel: AppViewModel) {
                     environment = viewModel.diagnosticsEnvironment,
                     onBack = { navController.popBackStack() },
                     onExport = viewModel::exportDiagnostics,
+                    onExportBackup = viewModel::exportLibraryBackup,
+                    onImportBackup = viewModel::importLibraryBackup,
+                    onOpenControllerTest = { navController.navigate("controller-test") },
                     onError = viewModel::showMessage,
                 )
+            }
+            composable("controller-test") {
+                ControllerTestScreen(onBack = { navController.popBackStack() })
             }
             composable(
                 route = "library/{consoleId}",
@@ -92,6 +109,8 @@ fun CouchRetroApp(viewModel: AppViewModel) {
                 onToggleFavorite = { viewModel.toggleFavorite(game) },
                 onSetConsoleEmulator = viewModel::setConsoleEmulator,
                 onSetGameEmulator = viewModel::setGameEmulatorOverride,
+                allGames = uiState.games,
+                onSelectGame = { disc -> viewModel.showGame(disc.uri) },
             )
         }
     }

@@ -22,6 +22,8 @@ data class EmulatorDefinition(
     val activityNames: List<String>,
     /** Consoles this emulator is known to support well in CouchRetro. */
     val supportedConsoles: Set<Console>,
+    /** Extra used to pass the ROM URI in addition to the VIEW data. */
+    val contentUriExtra: String? = null,
 )
 
 data class InstalledEmulator(
@@ -47,8 +49,15 @@ object Emulators {
     val retroArch = EmulatorDefinition(
         id = EmulatorId.RETROARCH,
         displayName = "RetroArch",
-        packageNames = listOf("com.retroarch"),
+        packageNames = listOf(
+            "com.retroarch",
+            "com.retroarch.ra32",
+            "com.retroarch.aarch64",
+            "com.retroarch.quest",
+        ),
         activityNames = listOf(
+            "com.retroarch.browser.retroactivity.RetroActivityFuture",
+            "com.retroarch.browser.mainmenu.MainMenuActivity",
             "com.retroarch.browser.RetroArchActivity",
             "com.retroarch.browser.MainActivity",
         ),
@@ -58,6 +67,7 @@ object Emulators {
             Console.MASTER_SYSTEM, Console.PS1, Console.PSP, Console.SATURN,
             Console.DREAMCAST, Console.ARCADE, Console.GAMECUBE,
         ),
+        contentUriExtra = "ROM",
     )
 
     val duckStation = EmulatorDefinition(
@@ -184,6 +194,7 @@ class EmulatorLauncher(
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra("rom_uri", game.uri)
+            definition.contentUriExtra?.let { putExtra(it, game.uri) }
             addCategory(Intent.CATEGORY_DEFAULT)
         }
 
@@ -208,6 +219,7 @@ class EmulatorLauncher(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra("rom_uri", game.uri)
+                definition.contentUriExtra?.let { putExtra(it, game.uri) }
             }
             if (fallback.resolveActivity(packageManager) != null) {
                 return startActivity(fallback, emulator)

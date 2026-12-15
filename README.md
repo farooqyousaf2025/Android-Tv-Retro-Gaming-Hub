@@ -44,6 +44,15 @@ Provider limitations:
 No commercial ROMs, BIOS files, firmware, or unverified game assets are bundled or redistributed.
 
 
+## Library metadata, controller test, and save states
+
+Settings & diagnostics exports and imports library metadata as a small versioned text file: favorites, play time, folder registrations, and scraped details. ROMs, BIOS files, firmware, and save data are never included, and imports match games by their current location so nothing is created from a backup alone.
+
+The same screen opens a controller test that lists the input devices Android reports and shows live button and stick activity. It only mirrors the events Android already delivers to games; nothing is remapped or stored.
+
+Save-state support is not implemented. `SAVE_STATE_RESEARCH.md` records why: the launch-target emulators do not expose a documented, permission-safe interface for state management, and CouchRetro will not read app-private files or automate emulator UIs.
+
+
 ## Automated Android TV emulator smoke test
 
 GitHub Actions runs a dedicated Android 14 (API 34) Android TV x86 emulator smoke test on pushes to `main` and via manual workflow dispatch. The workflow enables KVM permissions, verifies hardware-acceleration availability, builds the debug APK and runs JVM unit tests, then starts a 1080p TV-profile emulator with a 15-minute boot timeout. It installs CouchRetro, launches the package, sends D-pad key events, checks that the app process remains alive, and captures a screenshot artifact when startup succeeds. Failure diagnostics collect ADB and logcat output. This is CI emulator coverage, not a substitute for testing on a physical Android TV or validating every remote-control focus path, emulator integration, and TV-specific rendering behavior.

@@ -35,5 +35,7 @@ data class GameEntity(
     @ColumnInfo(defaultValue = "0")
     val playTimeMillis: Long = 0,
     val metadataUpdatedAt: Long?,
+    /** Where the scraped metadata came from, for the details screen. */
+    val metadataSource: String? = null,
     val addedAt: Long = System.currentTimeMillis(),
 )

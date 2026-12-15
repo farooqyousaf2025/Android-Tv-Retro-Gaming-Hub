@@ -58,4 +58,25 @@ class EmulatorSelectionTest {
             assertEquals(definition, Emulators.byId(definition.id))
         }
     }
+
+    @Test
+    fun `retroarch official build variants are recognized`() {
+        listOf(
+            "com.retroarch",
+            "com.retroarch.ra32",
+            "com.retroarch.aarch64",
+        ).forEach { packageName ->
+            assertTrue(packageName, packageName in Emulators.retroArch.packageNames)
+        }
+        assertTrue(
+            "com.retroarch.browser.mainmenu.MainMenuActivity" in
+                Emulators.retroArch.activityNames,
+        )
+    }
+
+    @Test
+    fun `retroarch receives the rom through its ROM intent extra`() {
+        assertEquals("ROM", Emulators.retroArch.contentUriExtra)
+        assertEquals(null, Emulators.dolphin.contentUriExtra)
+    }
 }

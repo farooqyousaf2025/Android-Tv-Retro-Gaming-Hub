@@ -7,11 +7,23 @@ data class ParsedRomName(
     val displayName: String,
     val artworkName: String,
     val releaseYear: Int?,
+    /** Canonical region tag such as "USA" or "Japan" when the file name declares one. */
+    val region: String? = null,
+    /** Disc number for multi-disc sets such as "(Disc 2)". */
+    val discNumber: Int? = null,
 )
 
 object RomNameParser {
     private val regionPattern = Regex(
         "\\((?:USA|US|Europe|EUR|Japan|JPN|World|Korea|China|Australia|Brazil|Asia|En(?:,[A-Za-z]+)*|Fr(?:,[A-Za-z]+)*|De(?:,[A-Za-z]+)*|Ja(?:,[A-Za-z]+)*)\\)",
+        RegexOption.IGNORE_CASE,
+    )
+    private val canonicalRegionPattern = Regex(
+        "\\((USA|US|Europe|EUR|Japan|JPN|World|Korea|China|Australia|Brazil|Asia)\\)",
+        RegexOption.IGNORE_CASE,
+    )
+    private val discPattern = Regex(
+        """\((?:Disc|Disk)\s*([0-9]+)\)|\[(?:Disc|Disk)\s*([0-9]+)\]|\bCD\s*([0-9]+)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val revisionPattern = Regex(
@@ -24,11 +36,18 @@ object RomNameParser {
     fun parse(fileName: String): ParsedRomName {
         val withoutExtension = fileName.substringBeforeLast('.', fileName)
         val year = yearPattern.find(withoutExtension)?.groupValues?.get(1)?.toIntOrNull()
+        val region = canonicalRegionPattern.find(withoutExtension)
+            ?.groupValues?.get(1)
+            ?.let(::canonicalRegion)
+        val discNumber = discPattern.find(withoutExtension)?.let { match ->
+            match.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.toIntOrNull()
+        }
         var cleaned = withoutExtension
             .replace('_', ' ')
             .replace(revisionPattern, " ")
             .replace(regionPattern, " ")
             .replace(yearPattern, " ")
+            .replace(Regex("\\(\\s*\\)|\\[\\s*\\]"), " ")
             .replace(Regex("\\s*-\\s*$"), "")
             .replace(whitespacePattern, " ")
             .trim(' ', '-', '_', '.')
@@ -39,7 +58,16 @@ object RomNameParser {
             displayName = cleaned,
             artworkName = normalizeForArtwork(cleaned),
             releaseYear = year,
+            region = region,
+            discNumber = discNumber,
         )
+    }
+
+    private fun canonicalRegion(raw: String): String = when (raw.uppercase(Locale.ROOT)) {
+        "US" -> "USA"
+        "EUR" -> "Europe"
+        "JPN" -> "Japan"
+        else -> raw.replaceFirstChar { it.uppercase(Locale.ROOT) }
     }
 
     private fun normalizeForArtwork(value: String): String {

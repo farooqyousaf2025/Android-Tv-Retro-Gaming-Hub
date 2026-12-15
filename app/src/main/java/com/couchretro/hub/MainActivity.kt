@@ -26,5 +26,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         viewModel.refreshEmulators()
         viewModel.refreshFolderAccess()
+        viewModel.refreshInstalledApps()
     }
 }

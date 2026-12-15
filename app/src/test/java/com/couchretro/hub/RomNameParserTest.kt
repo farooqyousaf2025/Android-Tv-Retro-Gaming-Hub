@@ -25,5 +25,27 @@ class RomNameParserTest {
         val parsed = RomNameParser.parse("Super_Mario_World.smc")
         assertEquals("Super Mario World", parsed.displayName)
         assertNull(parsed.releaseYear)
+        assertNull(parsed.region)
+    }
+
+    @Test
+    fun `extracts canonical region and disc number`() {
+        val parsed = RomNameParser.parse("Final Fantasy VII (Europe) (Disc 2).cue")
+        assertEquals("Final Fantasy VII", parsed.displayName)
+        assertEquals("Europe", parsed.region)
+        assertEquals(2, parsed.discNumber)
+    }
+
+    @Test
+    fun `normalizes short region tags`() {
+        assertEquals("USA", RomNameParser.parse("Contra (US).nes").region)
+        assertEquals("Japan", RomNameParser.parse("Contra (JPN).nes").region)
+        assertEquals("Europe", RomNameParser.parse("Contra (EUR).nes").region)
+    }
+
+    @Test
+    fun `detects bracket and cd disc forms`() {
+        assertEquals(1, RomNameParser.parse("Game [Disc 1].iso").discNumber)
+        assertEquals(3, RomNameParser.parse("Game CD3.iso").discNumber)
     }
 }

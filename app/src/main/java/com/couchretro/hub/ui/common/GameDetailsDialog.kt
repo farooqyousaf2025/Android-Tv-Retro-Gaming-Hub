@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +36,8 @@ import androidx.tv.material3.Text
 import com.couchretro.hub.R
 import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.data.local.GameEntity
+import com.couchretro.hub.data.scanner.RomFormat
+import com.couchretro.hub.data.scanner.RomNameParser
 import com.couchretro.hub.emulator.EmulatorId
 import com.couchretro.hub.emulator.EmulatorPreferences
 import com.couchretro.hub.emulator.Emulators
@@ -53,9 +58,25 @@ fun GameDetailsDialog(
     onToggleFavorite: () -> Unit,
     onSetConsoleEmulator: (Console, EmulatorId?) -> Unit,
     onSetGameEmulator: (GameEntity, EmulatorId?) -> Unit,
+    allGames: List<GameEntity> = emptyList(),
+    onSelectGame: (GameEntity) -> Unit = {},
 ) {
     val context = LocalContext.current
     val console = Console.fromId(game.platform)
+    val parsedName = remember(game.fileName) { RomNameParser.parse(game.fileName) }
+    val discGames = remember(game.platform, game.displayName, allGames) {
+        val sameTitle = allGames.filter {
+            it.platform == game.platform &&
+                it.displayName.equals(game.displayName, ignoreCase = true)
+        }
+        if (sameTitle.size > 1 &&
+            sameTitle.any { RomNameParser.parse(it.fileName).discNumber != null }
+        ) {
+            sameTitle.sortedBy { RomNameParser.parse(it.fileName).discNumber ?: Int.MAX_VALUE }
+        } else {
+            emptyList()
+        }
+    }
     val preferredEmulator = console?.let { Emulators.preferredFor(it) }
     val supportedInstalled = remember(console, installedEmulators, emulatorPrefsVersion) {
         console?.let { Emulators.installedForConsole(it, installedEmulators) } ?: emptyList()
@@ -88,8 +109,10 @@ fun GameDetailsDialog(
         Column(
             modifier = Modifier
                 .width(720.dp)
+                .heightIn(max = 620.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(Surface)
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
         ) {
             Row {
@@ -129,13 +152,50 @@ fun GameDetailsDialog(
                         value = formatFileSize(game.fileSize),
                     )
                     InfoRow(
-                        label = stringResource(R.string.emulator_label),
-                        value = resolvedDefinition?.displayName ?: "—",
+                        label = stringResource(R.string.game_format_label),
+                        value = RomFormat.label(game.fileName),
                     )
-                    if (!game.crc32.isNullOrBlank()) {
+                    InfoRow(
+                        label = stringResource(R.string.game_region_label),
+                        value = parsedName.region ?: "—",
+                    )
+                    if (parsedName.discNumber != null) {
+                        InfoRow(
+                            label = stringResource(R.string.game_disc_label),
+                            value = if (discGames.size > 1) {
+                                stringResource(
+                                    R.string.game_disc_of,
+                                    parsedName.discNumber,
+                                    discGames.size,
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.game_disc_value,
+                                    parsedName.discNumber,
+                                )
+                            },
+                        )
+                    }
+                    InfoRow(
+                        label = stringResource(R.string.emulator_label),
+                        value = resolvedDefinition?.let { definition ->
+                            if (emulatorInstalled) {
+                                definition.displayName
+                            } else {
+                                stringResource(R.string.emulator_not_installed, definition.displayName)
+                            }
+                        } ?: "—",
+                    )
+                    if (game.crc32.isNullOrBlank().not()) {
                         InfoRow(
                             label = stringResource(R.string.crc32_label),
-                            value = game.crc32,
+                            value = game.crc32.orEmpty(),
+                        )
+                    }
+                    if (game.metadataUpdatedAt != null) {
+                        InfoRow(
+                            label = stringResource(R.string.game_metadata_label),
+                            value = game.metadataSource ?: stringResource(R.string.metadata_unknown),
                         )
                     }
                     Spacer(Modifier.height(12.dp))
@@ -146,6 +206,19 @@ fun GameDetailsDialog(
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (discGames.size > 1) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            discGames.forEach { disc ->
+                                val number = RomNameParser.parse(disc.fileName).discNumber ?: 0
+                                TvTextButton(
+                                    text = stringResource(R.string.game_disc_value, number),
+                                    selected = disc.uri == game.uri,
+                                    onClick = { onSelectGame(disc) },
+                                )
+                            }
+                        }
+                    }
                     if (console != null) {
                         Spacer(Modifier.height(12.dp))
                         TvTextButton(

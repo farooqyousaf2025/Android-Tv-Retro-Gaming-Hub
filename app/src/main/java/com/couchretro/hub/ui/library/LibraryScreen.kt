@@ -1,6 +1,8 @@
 package com.couchretro.hub.ui.library
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,13 +24,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
+import com.couchretro.hub.R
+import com.couchretro.hub.data.library.GameGroup
+import com.couchretro.hub.data.library.GameGrouper
 import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.data.local.GameEntity
 import com.couchretro.hub.ui.app.AppUiState
@@ -38,7 +45,7 @@ import com.couchretro.hub.ui.theme.Background
 import com.couchretro.hub.ui.theme.TextPrimary
 import com.couchretro.hub.ui.theme.TextSecondary
 
-private enum class GameFilter { ALL, FAVORITES, RECENT }
+private enum class GameFilter { ALL, FAVORITES, RECENT, ARTWORK }
 private enum class GameSort(val label: String) {
     NAME("A–Z"),
     RECENTLY_ADDED("Recently added"),
@@ -56,22 +63,32 @@ fun LibraryScreen(
     var filter by remember(console.id) { mutableStateOf(GameFilter.ALL) }
     var sort by remember(console.id) { mutableStateOf(GameSort.NAME) }
     var searchQuery by remember(console.id) { mutableStateOf("") }
+    BackHandler(onBack = onBack)
 
     val consoleGames = uiState.games.filter { it.platform == console.id }
     val query = searchQuery.trim()
     val filteredGames = consoleGames.filter { game ->
         (filter != GameFilter.FAVORITES || game.favorite) &&
             (filter != GameFilter.RECENT || game.lastPlayedAt != null) &&
+            (filter != GameFilter.ARTWORK || !game.coverUrl.isNullOrBlank()) &&
             (query.isBlank() ||
                 game.displayName.contains(query, ignoreCase = true) ||
                 game.fileName.contains(query, ignoreCase = true) ||
                 game.platform.contains(query, ignoreCase = true))
     }
-    val visibleGames = when (sort) {
-        GameSort.NAME -> filteredGames.sortedBy { it.displayName.lowercase() }
-        GameSort.RECENTLY_ADDED -> filteredGames.sortedByDescending { it.addedAt }
-        GameSort.RECENTLY_PLAYED -> filteredGames.sortedByDescending { it.lastPlayedAt ?: 0L }
-        GameSort.LARGEST -> filteredGames.sortedByDescending { it.fileSize }
+    val visibleGroups: List<GameGroup> = GameGrouper.group(filteredGames).let { groups ->
+        when (sort) {
+            GameSort.NAME -> groups
+            GameSort.RECENTLY_ADDED -> groups.sortedByDescending { group ->
+                group.games.maxOf { it.addedAt }
+            }
+            GameSort.RECENTLY_PLAYED -> groups.sortedByDescending { group ->
+                group.games.maxOf { it.lastPlayedAt ?: 0L }
+            }
+            GameSort.LARGEST -> groups.sortedByDescending { group ->
+                group.games.maxOf { it.fileSize }
+            }
+        }
     }
 
     Column(
@@ -93,7 +110,18 @@ fun LibraryScreen(
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
                 )
-                Text("${consoleGames.size} games", color = TextSecondary, fontSize = 14.sp)
+                Text(
+                    text = stringResource(
+                        if (consoleGames.size == 1) {
+                            R.string.game_count_one
+                        } else {
+                            R.string.game_count
+                        },
+                        consoleGames.size,
+                    ),
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                )
             }
         }
 
@@ -102,10 +130,18 @@ fun LibraryScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            var searchFocused by remember(console.id) { mutableStateOf(false) }
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .background(Color(0xFF202A38))
+                    .then(
+                        if (searchFocused) {
+                            Modifier.border(2.dp, Color.White)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 if (searchQuery.isBlank()) {
@@ -116,7 +152,9 @@ fun LibraryScreen(
                     onValueChange = { searchQuery = it },
                     singleLine = true,
                     textStyle = TextStyle(color = TextPrimary, fontSize = 15.sp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { searchFocused = it.isFocused },
                 )
             }
             TvTextButton(
@@ -140,13 +178,15 @@ fun LibraryScreen(
             FilterButton("All", filter == GameFilter.ALL) { filter = GameFilter.ALL }
             FilterButton("Favorites", filter == GameFilter.FAVORITES) { filter = GameFilter.FAVORITES }
             FilterButton("Recently played", filter == GameFilter.RECENT) { filter = GameFilter.RECENT }
+            FilterButton("With artwork", filter == GameFilter.ARTWORK) { filter = GameFilter.ARTWORK }
         }
 
-        if (visibleGames.isEmpty()) {
+        if (visibleGroups.isEmpty()) {
             val emptyMessage = when {
                 query.isNotBlank() -> "No games match “$query”."
                 filter == GameFilter.FAVORITES -> "No favorite games yet."
                 filter == GameFilter.RECENT -> "No recently played games yet."
+                filter == GameFilter.ARTWORK -> "No games with artwork yet."
                 else -> "No games found for this console. Scan a ROM folder to get started."
             }
             Box(
@@ -163,8 +203,16 @@ fun LibraryScreen(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                items(visibleGames, key = { it.uri }) { game: GameEntity ->
-                    GameCard(game = game, onClick = { onGameClick(game.uri) })
+                items(visibleGroups, key = { it.key }) { group: GameGroup ->
+                    GameCard(
+                        game = group.primary,
+                        onClick = { onGameClick(group.primary.uri) },
+                        badgeText = if (group.isMultiDisc) {
+                            "${group.games.size} discs"
+                        } else {
+                            null
+                        },
+                    )
                 }
             }
         }

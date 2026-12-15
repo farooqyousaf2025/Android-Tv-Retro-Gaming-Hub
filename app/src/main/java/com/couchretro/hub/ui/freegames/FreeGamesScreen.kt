@@ -2,6 +2,7 @@ package com.couchretro.hub.ui.freegames
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -84,6 +85,7 @@ fun FreeGamesScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    BackHandler(onBack = onBack)
     val downloader = remember { VerifiedGameDownloader(context.applicationContext) }
     var selectedSource by remember { mutableStateOf<GameSource?>(null) }
     var openError by remember { mutableStateOf(false) }

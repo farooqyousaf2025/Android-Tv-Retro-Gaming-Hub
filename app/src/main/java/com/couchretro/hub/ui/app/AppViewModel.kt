@@ -7,6 +7,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.couchretro.hub.AppContainer
+import com.couchretro.hub.data.apps.InstalledApp
+import com.couchretro.hub.data.apps.InstalledAppCatalog
+import com.couchretro.hub.data.backup.LibraryBackupStore
 import com.couchretro.hub.data.diagnostics.DiagnosticsEnvironment
 import com.couchretro.hub.data.diagnostics.DiagnosticsExporter
 import com.couchretro.hub.data.diagnostics.DiagnosticsReport
@@ -51,6 +54,8 @@ data class AppUiState(
     val foldersNeedingAccess: Set<String> = emptySet(),
     /** Recent scan failures and warnings, newest last. */
     val scanIssues: List<ScanIssue> = emptyList(),
+    /** Apps and games with a launcher entry on this device. */
+    val installedApps: List<InstalledApp> = emptyList(),
 )
 
 private data class LibraryState(
@@ -73,6 +78,8 @@ class AppViewModel(
     private val emulatorLauncher: EmulatorLauncher,
     val emulatorPreferences: EmulatorPreferences,
     private val diagnosticsExporter: DiagnosticsExporter,
+    private val installedAppCatalog: InstalledAppCatalog,
+    private val backupStore: LibraryBackupStore,
 ) : ViewModel() {
     val diagnosticsEnvironment: DiagnosticsEnvironment = diagnosticsExporter.environment()
 
@@ -81,6 +88,7 @@ class AppViewModel(
     private val message = MutableStateFlow<String?>(null)
     private val installedEmulators = MutableStateFlow<List<InstalledEmulator>>(emptyList())
     private val scanIssues = MutableStateFlow<List<ScanIssue>>(emptyList())
+    private val installedApps = MutableStateFlow<List<InstalledApp>>(emptyList())
     private val emulatorPrefsVersion = MutableStateFlow(0)
     private val folderAccessRefresh = MutableStateFlow(0)
     private val foldersNeedingAccess = combine(
@@ -126,7 +134,8 @@ class AppViewModel(
         emulatorPrefsVersion,
         foldersNeedingAccess,
         scanIssues,
-    ) { core, prefsVersion, revokedFolders, issues ->
+        installedApps,
+    ) { core, prefsVersion, revokedFolders, issues, apps ->
         AppUiState(
             games = core.library.games,
             platformCounts = core.library.platformCounts,
@@ -139,6 +148,7 @@ class AppViewModel(
             emulatorPrefsVersion = prefsVersion,
             foldersNeedingAccess = revokedFolders,
             scanIssues = issues,
+            installedApps = apps,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -148,10 +158,25 @@ class AppViewModel(
 
     init {
         refreshEmulators()
+        refreshInstalledApps()
     }
 
     fun refreshEmulators() {
         installedEmulators.value = emulatorLauncher.installedEmulators()
+    }
+
+    fun refreshInstalledApps() {
+        viewModelScope.launch(Dispatchers.IO) {
+            installedApps.value = runCatching { installedAppCatalog.load() }
+                .getOrDefault(emptyList())
+        }
+    }
+
+    fun launchInstalledApp(app: InstalledApp) {
+        val launched = runCatching { installedAppCatalog.launch(app) }.getOrDefault(false)
+        if (!launched) {
+            message.value = "Could not open ${app.label}. It may have been uninstalled."
+        }
     }
 
     fun addFolder(uri: Uri) {
@@ -287,8 +312,41 @@ class AppViewModel(
         }
     }
 
-    private fun recordScanIssue(scanMessage: String) {
-        scanIssues.update { issues ->
+    fun exportLibraryBackup(uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val backup = repository.buildBackup()
+                backupStore.export(uri, backup)
+                backup
+            }.onSuccess { backup ->
+                message.value = "Library metadata saved (${backup.games.size} games, ${backup.folders.size} folders)."
+            }.onFailure {
+                message.value = "Could not save library metadata: ${it.message ?: "unknown error"}"
+            }
+        }
+    }
+
+    fun importLibraryBackup(uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val backup = backupStore.import(uri)
+                    ?: error("This file is not a CouchRetro library backup.")
+                backup to repository.applyBackup(backup)
+            }.onSuccess { (_, result) ->
+                message.value = buildString {
+                    append("Imported metadata for ${result.matchedGames} games")
+                    if (result.missingGames > 0) {
+                        append(" (${result.missingGames} not on this device)")
+                    }
+                    append(" and ${result.restoredFolders} folders.")
+                }
+            }.onFailure {
+                message.value = "Could not import library metadata: ${it.message ?: "unknown error"}"
+            }
+        }
+    }
+
+    private fun recordScanIssue(scanMessage: String) {        scanIssues.update { issues ->
             (issues + ScanIssue(scanMessage, System.currentTimeMillis()))
                 .takeLast(MAX_SCAN_ISSUES)
         }
@@ -368,6 +426,8 @@ class AppViewModel(
                     emulatorLauncher = container.emulatorLauncher,
                     emulatorPreferences = container.emulatorPreferences,
                     diagnosticsExporter = container.diagnosticsExporter,
+                    installedAppCatalog = container.installedAppCatalog,
+                    backupStore = container.backupStore,
                 )
             }
         }

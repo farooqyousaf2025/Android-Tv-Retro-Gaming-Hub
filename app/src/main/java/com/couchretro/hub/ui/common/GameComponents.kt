@@ -19,10 +19,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -52,6 +56,8 @@ fun GameCover(
     val console = Console.fromId(game.platform)
     val accent = console?.let { Color(it.accentColor) } ?: Color(0xFF6C7A89)
     val shape = RoundedCornerShape(12.dp)
+    val coverUrl = game.coverUrl
+    var imageFailed by remember(coverUrl) { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -62,14 +68,16 @@ fun GameCover(
                 ),
             ),
     ) {
-        if (!game.coverUrl.isNullOrBlank()) {
+        if (!coverUrl.isNullOrBlank() && !imageFailed) {
             AsyncImage(
-                model = game.coverUrl,
+                model = coverUrl,
                 contentDescription = game.displayName,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
+                onError = { imageFailed = true },
             )
-        } else {
+        }
+        if (coverUrl.isNullOrBlank() || imageFailed) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -127,6 +135,7 @@ fun GameCard(
     game: GameEntity,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    badgeText: String? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -135,9 +144,7 @@ fun GameCard(
         label = "gameCardScale",
     )
 
-    GameCover(
-        game = game,
-        showTitle = true,
+    Box(
         modifier = modifier
             .width(168.dp)
             .height(238.dp)
@@ -157,7 +164,27 @@ fun GameCard(
                     Modifier
                 },
             ),
-    )
+    ) {
+        GameCover(
+            game = game,
+            showTitle = true,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (badgeText != null) {
+            Text(
+                text = badgeText,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -222,7 +249,10 @@ fun ConsoleCard(
             modifier = Modifier.align(Alignment.BottomStart),
         )
         Text(
-            text = stringResource(R.string.game_count, gameCount),
+            text = stringResource(
+                if (gameCount == 1) R.string.game_count_one else R.string.game_count,
+                gameCount,
+            ),
             color = Color.White,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
@@ -282,6 +312,7 @@ fun EmptyLibrary(
     onAddGames: () -> Unit,
     onScanDevice: () -> Unit,
     modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
 ) {
     Column(
         modifier = modifier
@@ -306,7 +337,8 @@ fun EmptyLibrary(
         )
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onAddGames) {
+            val addGamesModifier = focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier
+            Button(onClick = onAddGames, modifier = addGamesModifier) {
                 Text(stringResource(R.string.add_games))
             }
             Button(onClick = onScanDevice) {

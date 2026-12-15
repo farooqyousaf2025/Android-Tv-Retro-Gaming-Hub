@@ -45,6 +45,9 @@ fun SettingsScreen(
     environment: DiagnosticsEnvironment,
     onBack: () -> Unit,
     onExport: (Uri) -> Unit,
+    onExportBackup: (Uri) -> Unit,
+    onImportBackup: (Uri) -> Unit,
+    onOpenControllerTest: () -> Unit,
     onError: (String) -> Unit,
 ) {
     val pickerUnavailable = stringResource(R.string.file_picker_unavailable)
@@ -52,6 +55,16 @@ fun SettingsScreen(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
         if (uri != null) onExport(uri)
+    }
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri != null) onExportBackup(uri)
+    }
+    val backupImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) onImportBackup(uri)
     }
     BackHandler(onBack = onBack)
 
@@ -142,6 +155,52 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
+
+            item {
+                Spacer(Modifier.height(16.dp))
+                SectionTitle(stringResource(R.string.metadata_backup_section))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = {
+                            val fileName = "couchretro-metadata-${LocalDate.now()}.txt"
+                            backupExportLauncher.launchSaf(fileName) {
+                                onError(pickerUnavailable)
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.backup_export))
+                    }
+                    Button(
+                        onClick = {
+                            backupImportLauncher.launchSaf(arrayOf("text/plain", "*/*")) {
+                                onError(pickerUnavailable)
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.backup_import))
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.metadata_backup_help),
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+
+            item {
+                Spacer(Modifier.height(16.dp))
+                SectionTitle(stringResource(R.string.controller_section))
+                Button(onClick = onOpenControllerTest) {
+                    Text(stringResource(R.string.controller_test_open))
+                }
+                Text(
+                    text = stringResource(R.string.controller_test_subtitle),
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
             }
 
             item {
