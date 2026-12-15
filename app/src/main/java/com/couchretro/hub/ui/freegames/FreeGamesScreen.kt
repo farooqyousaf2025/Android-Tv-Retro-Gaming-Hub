@@ -1,4 +1,8 @@
 package com.couchretro.hub.ui.freegames
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 
 import android.content.Intent
 import android.net.Uri
@@ -86,6 +90,13 @@ fun FreeGamesScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     BackHandler(onBack = onBack)
+    val entryFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        repeat(6) {
+            withFrameNanos { }
+            if (runCatching { entryFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+        }
+    }
     val downloader = remember { VerifiedGameDownloader(context.applicationContext) }
     var selectedSource by remember { mutableStateOf<GameSource?>(null) }
     var openError by remember { mutableStateOf(false) }
@@ -117,7 +128,7 @@ fun FreeGamesScreen(
                     color = Color(0xFFADB8C8), fontSize = 14.sp,
                 )
             }
-            Button(onClick = onBack) { Text("Back") }
+            Button(onClick = onBack, modifier = Modifier.focusRequester(entryFocus)) { Text("Back") }
         }
 
         Text(
