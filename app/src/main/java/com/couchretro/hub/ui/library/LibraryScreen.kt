@@ -79,6 +79,8 @@ fun LibraryScreen(
 
     val consoleGames = uiState.games.filter { it.platform == console.id }
     val hiddenConsoleGames = uiState.hiddenGames.filter { it.platform == console.id }
+    // The header follows the current filter so a Hidden view never claims 0 games.
+    val headerGames = if (filter == GameFilter.HIDDEN) hiddenConsoleGames else consoleGames
     val query = searchQuery.trim()
     val candidates = if (filter == GameFilter.HIDDEN) hiddenConsoleGames else consoleGames
     val filteredGames = candidates.filter { game ->
@@ -126,12 +128,12 @@ fun LibraryScreen(
                 )
                 Text(
                     text = stringResource(
-                        if (consoleGames.size == 1) {
+                        if (headerGames.size == 1) {
                             R.string.game_count_one
                         } else {
                             R.string.game_count
                         },
-                        consoleGames.size,
+                        headerGames.size,
                     ),
                     color = TextSecondary,
                     fontSize = 14.sp,
