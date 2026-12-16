@@ -8,6 +8,8 @@ A remote-first Android TV gaming frontend for a user's own legally obtained retr
 - Android TV launcher support and Room-backed game library.
 - SAF folder selection, ROM scanning, console detection, favorites, and recent-game shelves.
 - Library search by title/filename/platform and sorting by name, recently added, recently played, and file size.
+- Global search from Home across every console, collapsing multi-disc sets, with a Show hidden mode.
+- Hide/unhide from game details: hidden games leave shelves, search, counts, and normal filters, with a per-console Hidden filter and a global Show hidden list.
 - Accurate launch history updates without recording a fake zero-duration play session.
 - Per-console and per-game emulator selection, filtered to installed emulators that support the console, with URI readability validation and actionable launch errors.
 - Scan resilience: detects revoked SAF access and offers in-place restore, keeps missing games when a folder is only partially readable, reports unreadable-file warnings, reconciles deleted files after complete scans, and summarizes multi-folder rescans.

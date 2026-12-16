@@ -38,4 +38,7 @@ data class GameEntity(
     /** Where the scraped metadata came from, for the details screen. */
     val metadataSource: String? = null,
     val addedAt: Long = System.currentTimeMillis(),
+    /** User asked to keep this file out of shelves, search, and normal filters. */
+    @ColumnInfo(defaultValue = "0")
+    val hidden: Boolean = false,
 )

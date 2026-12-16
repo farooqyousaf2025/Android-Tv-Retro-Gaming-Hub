@@ -26,6 +26,7 @@ import com.couchretro.hub.ui.controller.ControllerTestScreen
 import com.couchretro.hub.ui.freegames.FreeGamesScreen
 import com.couchretro.hub.ui.home.HomeScreen
 import com.couchretro.hub.ui.library.LibraryScreen
+import com.couchretro.hub.ui.search.SearchScreen
 import com.couchretro.hub.ui.settings.SettingsScreen
 import com.couchretro.hub.ui.theme.Background
 
@@ -49,8 +50,17 @@ fun CouchRetroApp(viewModel: AppViewModel) {
                         uiState = uiState,
                         onConsoleClick = { console -> navController.navigate("library/${console.id}") },
                         onFreeGamesClick = { navController.navigate("free-games") },
+                        onSearchClick = { navController.navigate("search") },
                         onSettingsClick = { navController.navigate("settings") },
                         onAppsClick = { navController.navigate("apps") },
+                    )
+                }
+                composable("search") {
+                    SearchScreen(
+                        games = uiState.games,
+                        hiddenGames = uiState.hiddenGames,
+                        onBack = { navController.popBackStack() },
+                        onGameClick = viewModel::showGame,
                     )
                 }
                 composable("apps") {
@@ -119,9 +129,10 @@ fun CouchRetroApp(viewModel: AppViewModel) {
                 onDismiss = viewModel::dismissGame,
                 onPlay = { viewModel.launchGame(game); viewModel.dismissGame() },
                 onToggleFavorite = { viewModel.toggleFavorite(game) },
+                onToggleHidden = { viewModel.toggleHidden(game) },
                 onSetConsoleEmulator = viewModel::setConsoleEmulator,
                 onSetGameEmulator = viewModel::setGameEmulatorOverride,
-                allGames = uiState.games,
+                allGames = uiState.games + uiState.hiddenGames,
                 onSelectGame = { disc -> viewModel.showGame(disc.uri) },
             )
         }

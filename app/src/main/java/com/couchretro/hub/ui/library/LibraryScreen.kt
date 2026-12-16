@@ -50,7 +50,7 @@ import com.couchretro.hub.ui.theme.Background
 import com.couchretro.hub.ui.theme.TextPrimary
 import com.couchretro.hub.ui.theme.TextSecondary
 
-private enum class GameFilter { ALL, FAVORITES, RECENT, ARTWORK }
+private enum class GameFilter { ALL, FAVORITES, RECENT, ARTWORK, HIDDEN }
 private enum class GameSort(val label: String) {
     NAME("A–Z"),
     RECENTLY_ADDED("Recently added"),
@@ -78,8 +78,10 @@ fun LibraryScreen(
     }
 
     val consoleGames = uiState.games.filter { it.platform == console.id }
+    val hiddenConsoleGames = uiState.hiddenGames.filter { it.platform == console.id }
     val query = searchQuery.trim()
-    val filteredGames = consoleGames.filter { game ->
+    val candidates = if (filter == GameFilter.HIDDEN) hiddenConsoleGames else consoleGames
+    val filteredGames = candidates.filter { game ->
         (filter != GameFilter.FAVORITES || game.favorite) &&
             (filter != GameFilter.RECENT || game.lastPlayedAt != null) &&
             (filter != GameFilter.ARTWORK || !game.coverUrl.isNullOrBlank()) &&
@@ -194,6 +196,9 @@ fun LibraryScreen(
             FilterButton("Favorites", filter == GameFilter.FAVORITES) { filter = GameFilter.FAVORITES }
             FilterButton("Recently played", filter == GameFilter.RECENT) { filter = GameFilter.RECENT }
             FilterButton("With artwork", filter == GameFilter.ARTWORK) { filter = GameFilter.ARTWORK }
+            if (hiddenConsoleGames.isNotEmpty() || filter == GameFilter.HIDDEN) {
+                FilterButton("Hidden", filter == GameFilter.HIDDEN) { filter = GameFilter.HIDDEN }
+            }
         }
 
         if (visibleGroups.isEmpty()) {
@@ -202,6 +207,7 @@ fun LibraryScreen(
                 filter == GameFilter.FAVORITES -> "No favorite games yet."
                 filter == GameFilter.RECENT -> "No recently played games yet."
                 filter == GameFilter.ARTWORK -> "No games with artwork yet."
+                filter == GameFilter.HIDDEN -> "No hidden games for this console."
                 else -> "No games found for this console. Scan a ROM folder to get started."
             }
             Box(

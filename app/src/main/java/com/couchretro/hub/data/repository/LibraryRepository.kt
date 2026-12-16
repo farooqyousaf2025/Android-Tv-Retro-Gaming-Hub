@@ -152,6 +152,11 @@ class LibraryRepository(
         gameDao.updateFavorite(uri, favorite)
     }
 
+    /** Hides a file from shelves, search, and normal library filters. */
+    suspend fun setGameHidden(uri: String, hidden: Boolean) {
+        gameDao.updateHidden(uri, hidden)
+    }
+
     suspend fun recordGameLaunch(uri: String) {
         gameDao.recordLaunch(uri, System.currentTimeMillis())
     }
@@ -189,6 +194,7 @@ class LibraryRepository(
                     metadataSource = game.metadataSource,
                     coverUrl = game.coverUrl,
                     description = game.description,
+                    hidden = game.hidden,
                 )
             },
         )
@@ -243,6 +249,7 @@ class LibraryRepository(
                         metadataSource = restoredSource,
                         metadataUpdatedAt = existing.metadataUpdatedAt
                             ?: if (hasMetadata) now else null,
+                        hidden = if (backup.version >= 2) saved.hidden else existing.hidden,
                     ),
                 ),
             )
@@ -583,6 +590,7 @@ class LibraryRepository(
             metadataSource = previous?.metadataSource
                 ?: metadata?.coverUrl?.let { "Libretro" },
             addedAt = previous?.addedAt ?: now,
+            hidden = previous?.hidden ?: false,
         )
     }
 

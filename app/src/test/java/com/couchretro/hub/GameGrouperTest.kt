@@ -80,4 +80,16 @@ class GameGrouperTest {
         )
         assertEquals(2, groups.size)
     }
+
+    @Test
+    fun `search ordering can skip the title sort`() {
+        val groups = GameGrouper.group(
+            listOf(
+                game("Zelda.nes", "Zelda"),
+                game("Mario.nes", "Mario"),
+            ),
+            sortByTitle = false,
+        )
+        assertEquals(listOf("Zelda", "Mario"), groups.map { it.title })
+    }
 }

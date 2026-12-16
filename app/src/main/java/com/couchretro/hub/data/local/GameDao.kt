@@ -13,10 +13,13 @@ interface GameDao {
     @Query("SELECT * FROM games WHERE platform = :platform ORDER BY displayName COLLATE NOCASE ASC")
     fun observeByPlatform(platform: String): Flow<List<GameEntity>>
 
-    @Query("SELECT * FROM games WHERE favorite = 1 ORDER BY displayName COLLATE NOCASE ASC")
+    @Query("SELECT * FROM games WHERE favorite = 1 AND hidden = 0 ORDER BY displayName COLLATE NOCASE ASC")
     fun observeFavorites(): Flow<List<GameEntity>>
 
-    @Query("SELECT * FROM games WHERE lastPlayedAt IS NOT NULL ORDER BY lastPlayedAt DESC LIMIT :limit")
+    @Query(
+        "SELECT * FROM games WHERE lastPlayedAt IS NOT NULL AND hidden = 0 " +
+            "ORDER BY lastPlayedAt DESC LIMIT :limit",
+    )
     fun observeRecentlyPlayed(limit: Int): Flow<List<GameEntity>>
 
     @Query("SELECT * FROM games WHERE uri = :uri LIMIT 1")
@@ -28,7 +31,7 @@ interface GameDao {
     @Query("SELECT * FROM games")
     suspend fun getAll(): List<GameEntity>
 
-    @Query("SELECT platform, COUNT(*) AS gameCount FROM games GROUP BY platform")
+    @Query("SELECT platform, COUNT(*) AS gameCount FROM games WHERE hidden = 0 GROUP BY platform")
     fun observePlatformCounts(): Flow<List<PlatformCount>>
 
     @Upsert
@@ -36,6 +39,9 @@ interface GameDao {
 
     @Query("UPDATE games SET favorite = :favorite WHERE uri = :uri")
     suspend fun updateFavorite(uri: String, favorite: Boolean)
+
+    @Query("UPDATE games SET hidden = :hidden WHERE uri = :uri")
+    suspend fun updateHidden(uri: String, hidden: Boolean)
 
     @Query(
         "UPDATE games SET coverUrl = :coverUrl, description = :description, " +

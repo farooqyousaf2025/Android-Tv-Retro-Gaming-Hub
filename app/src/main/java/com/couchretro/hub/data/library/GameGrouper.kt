@@ -20,7 +20,7 @@ data class GameGroup(
  * grouped, so unrelated games that happen to share a title stay separate.
  */
 object GameGrouper {
-    fun group(games: List<GameEntity>): List<GameGroup> {
+    fun group(games: List<GameEntity>, sortByTitle: Boolean = true): List<GameGroup> {
         val buckets = LinkedHashMap<String, MutableList<GameEntity>>()
         games.forEach { game ->
             val disc = discNumber(game)
@@ -31,7 +31,7 @@ object GameGrouper {
             }
             buckets.getOrPut(key) { mutableListOf() } += game
         }
-        return buckets.map { (key, items) ->
+        val groups = buckets.map { (key, items) ->
             val sorted = items.sortedWith(
                 compareBy(
                     { discNumber(it) ?: 0 },
@@ -39,7 +39,8 @@ object GameGrouper {
                 ),
             )
             GameGroup(key = key, title = sorted.first().displayName, games = sorted)
-        }.sortedBy { it.title.lowercase() }
+        }
+        return if (sortByTitle) groups.sortedBy { it.title.lowercase() } else groups
     }
 
     fun discNumber(game: GameEntity): Int? =

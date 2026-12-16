@@ -48,7 +48,9 @@ Metadata artwork lookup attempts are cached for 30 days, including unsuccessful 
 
 ## Library metadata, controller test, and save states
 
-Settings & diagnostics exports and imports library metadata as a small versioned text file: favorites, play time, folder registrations, and scraped details. ROMs, BIOS files, firmware, and save data are never included, and imports match games by their current location so nothing is created from a backup alone.
+Settings & diagnostics exports and imports library metadata as a small versioned text file: favorites, hidden state, play time, folder registrations, and scraped details. ROMs, BIOS files, firmware, and save data are never included, and imports match games by their current location so nothing is created from a backup alone.
+
+Search on Home covers every console at once and collapses multi-disc sets into one result. Hide game in a game's details screen removes it from shelves, counts, and search; use the per-console Hidden filter, or Search → Show hidden, to bring it back.
 
 The same screen opens a controller test that lists the input devices Android reports and shows live button and stick activity. It only mirrors the events Android already delivers to games; nothing is remapped or stored.
 

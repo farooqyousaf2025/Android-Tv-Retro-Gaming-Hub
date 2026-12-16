@@ -64,6 +64,7 @@ fun HomeScreen(
     uiState: AppUiState,
     onConsoleClick: (Console) -> Unit,
     onFreeGamesClick: () -> Unit,
+    onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onAppsClick: () -> Unit,
 ) {
@@ -152,6 +153,8 @@ fun HomeScreen(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
+                Button(onClick = onSearchClick) { Text("Search") }
+                Spacer(Modifier.width(10.dp))
                 Button(onClick = onFreeGamesClick) { Text("Free Games") }
                 Spacer(Modifier.width(10.dp))
                 Button(onClick = { viewModel.rescanAll() }) {

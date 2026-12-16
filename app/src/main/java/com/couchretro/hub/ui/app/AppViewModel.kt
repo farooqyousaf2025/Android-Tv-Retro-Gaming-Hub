@@ -42,7 +42,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class AppUiState(
+    /** Visible games only; hidden files live in [hiddenGames]. */
     val games: List<GameEntity> = emptyList(),
+    val hiddenGames: List<GameEntity> = emptyList(),
     val platformCounts: Map<String, Int> = emptyMap(),
     val recentGames: List<GameEntity> = emptyList(),
     val folders: List<FolderEntity> = emptyList(),
@@ -162,7 +164,8 @@ class AppViewModel(
         scanIssues,
     ) { core, settings, revokedFolders, issues ->
         AppUiState(
-            games = core.library.games,
+            games = core.library.games.filterNot { it.hidden },
+            hiddenGames = core.library.games.filter { it.hidden },
             platformCounts = core.library.platformCounts,
             recentGames = core.library.recentGames,
             folders = core.library.folders,
@@ -265,6 +268,18 @@ class AppViewModel(
     fun toggleFavorite(game: GameEntity) {
         viewModelScope.launch {
             repository.toggleFavorite(game.uri, !game.favorite)
+        }
+    }
+
+    fun toggleHidden(game: GameEntity) {
+        val hide = !game.hidden
+        viewModelScope.launch {
+            repository.setGameHidden(game.uri, hide)
+            message.value = if (hide) {
+                "${game.displayName} is hidden. Find it under Search → Show hidden."
+            } else {
+                "${game.displayName} is back in the library."
+            }
         }
     }
 

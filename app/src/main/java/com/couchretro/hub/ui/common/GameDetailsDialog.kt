@@ -56,6 +56,7 @@ fun GameDetailsDialog(
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onToggleHidden: () -> Unit,
     onSetConsoleEmulator: (Console, EmulatorId?) -> Unit,
     onSetGameEmulator: (GameEntity, EmulatorId?) -> Unit,
     allGames: List<GameEntity> = emptyList(),
@@ -293,6 +294,13 @@ fun GameDetailsDialog(
                         if (game.favorite) R.string.remove_favorite else R.string.favorite,
                     ),
                     onClick = onToggleFavorite,
+                )
+                Spacer(Modifier.width(8.dp))
+                TvTextButton(
+                    text = stringResource(
+                        if (game.hidden) R.string.unhide_game else R.string.hide_game,
+                    ),
+                    onClick = onToggleHidden,
                 )
                 Spacer(Modifier.width(8.dp))
                 TvTextButton(

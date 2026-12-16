@@ -23,6 +23,7 @@ data class BackupGame(
     val metadataSource: String? = null,
     val coverUrl: String? = null,
     val description: String? = null,
+    val hidden: Boolean = false,
 )
 
 data class LibraryBackup(
@@ -48,7 +49,7 @@ data class BackupApplyResult(
  * when a newer backup introduces new records.
  */
 object BackupCodec {
-    const val VERSION = 1
+    const val VERSION = 2
     private const val HEADER = "couchretro-library-backup"
     private const val SEPARATOR = '|'
     private const val FIELD_SEPARATOR = "|"
@@ -83,6 +84,7 @@ object BackupCodec {
                     escape(game.metadataSource.orEmpty()),
                     escape(game.coverUrl.orEmpty()),
                     escape(game.description.orEmpty()),
+                    if (game.hidden) "1" else "0",
                 ).joinToString(FIELD_SEPARATOR),
             )
         }
@@ -122,6 +124,8 @@ object BackupCodec {
                 metadataSource = unescape(parts[9]).ifBlank { null },
                 coverUrl = unescape(parts[10]).ifBlank { null },
                 description = unescape(parts[11]).ifBlank { null },
+                // Version 1 archives end here; a missing field means visible.
+                hidden = parts.getOrNull(12) == "1",
             )
         }
         return LibraryBackup(

@@ -33,6 +33,7 @@ class LibraryBackupTest {
                 metadataSource = "libretro",
                 coverUrl = "https://example.invalid/cover.png",
                 description = "Line one\nLine two | with a pipe and \\ a slash",
+                hidden = true,
             ),
         ),
     )
@@ -41,13 +42,14 @@ class LibraryBackupTest {
     fun `round trip keeps every field`() {
         val decoded = BackupCodec.decode(BackupCodec.encode(backup))
         assertEquals(backup, decoded)
+        assertTrue(decoded?.games?.single()?.hidden == true)
     }
 
     @Test
     fun `archive starts with a recognizable header`() {
         val text = BackupCodec.encode(backup)
         assertTrue(text.startsWith("couchretro-library-backup"))
-        assertTrue(text.contains("version|1"))
+        assertTrue(text.contains("version|${BackupCodec.VERSION}"))
     }
 
     @Test
@@ -71,7 +73,8 @@ class LibraryBackupTest {
 
     @Test
     fun `newer archive versions are rejected instead of half imported`() {
-        val text = BackupCodec.encode(backup).replace("version|1", "version|99")
+        val text = BackupCodec.encode(backup)
+            .replace("version|${BackupCodec.VERSION}", "version|99")
         assertNull(BackupCodec.decode(text))
     }
 
@@ -100,5 +103,13 @@ class LibraryBackupTest {
         assertEquals(null, game?.lastPlayedAt)
         assertEquals(null, game?.releaseYear)
         assertEquals(null, game?.coverUrl)
+        // Version 1 archives have no hidden field and stay visible.
+        assertEquals(false, game?.hidden)
+    }
+
+    @Test
+    fun `hidden state survives a round trip`() {
+        val encoded = BackupCodec.encode(backup)
+        assertTrue(BackupCodec.decode(encoded)?.games?.single()?.hidden == true)
     }
 }
