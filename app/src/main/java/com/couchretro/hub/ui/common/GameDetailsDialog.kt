@@ -199,7 +199,7 @@ fun GameDetailsDialog(
                             value = game.crc32.orEmpty(),
                         )
                     }
-                    if (game.metadataUpdatedAt != null) {
+                    if (game.metadataSource != null) {
                         InfoRow(
                             label = stringResource(R.string.game_metadata_label),
                             value = game.metadataSource ?: stringResource(R.string.metadata_unknown),
