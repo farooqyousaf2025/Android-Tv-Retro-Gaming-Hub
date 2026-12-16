@@ -1,6 +1,5 @@
 package com.couchretro.hub.ui.home
 
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,14 +44,10 @@ class GameShelfFocusRestorationTest {
             metadataUpdatedAt = null,
         )
 
+        val initialFocus = FocusRequester()
         composeRule.setContent {
             CouchRetroTheme {
                 var detailsOpen by remember { mutableStateOf(false) }
-                val initialFocus = remember { FocusRequester() }
-
-                LaunchedEffect(Unit) {
-                    initialFocus.requestFocus()
-                }
 
                 GameShelf(
                     title = "Test shelf",
@@ -70,6 +65,9 @@ class GameShelfFocusRestorationTest {
                 }
             }
         }
+
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { initialFocus.requestFocus() }
 
         val gameCard = composeRule.onNodeWithTag("game-card-${game.uri}")
         gameCard.assertIsFocused()
