@@ -9,6 +9,8 @@
 <string name="game_disc_of">%1$d of %2$d</string>
 <string name="game_metadata_label">Metadata</string>
 <string name="metadata_unknown">Unknown source</string>
+<string name="refresh_metadata">Refresh metadata</string>
+<string name="refreshing_metadata">Looking up artwork…</string>
 <string name="emulator_not_installed">%1$s (not installed)</string><string name="emulator_label">Emulator</string><string name="crc32_label">CRC32</string><string name="no_description">No description available.</string><string name="game_count">%1$d games</string><string name="crc32">CRC32: %1$s</string><string name="remove_folder">Remove %1$s</string><string name="remove_folder_action">Remove</string>
 <string name="emulator_for_console">Console emulator: %1$s</string>
 <string name="emulator_for_game">This game: %1$s</string>

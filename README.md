@@ -44,7 +44,7 @@ Provider limitations:
 No commercial ROMs, BIOS files, firmware, or unverified game assets are bundled or redistributed.
 
 
-Metadata artwork lookup attempts are cached for 30 days, including unsuccessful lookups, so rescanning a large library does not repeatedly issue the same missing-artwork requests. Existing metadata remains available during the cooldown.
+Metadata artwork lookup attempts are cached for 30 days, including unsuccessful lookups, so rescanning a large library does not repeatedly issue the same missing-artwork requests. Existing metadata remains available during the cooldown. When a scan ran offline or matched nothing, **Refresh metadata** in a game's details screen retries that one game immediately and reports what happened; a lookup that finds nothing keeps the existing artwork and details.
 
 ## Library metadata, controller test, and save states
 

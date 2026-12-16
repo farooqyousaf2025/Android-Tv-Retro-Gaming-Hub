@@ -18,6 +18,7 @@ A remote-first Android TV gaming frontend for a user's own legally obtained retr
 - Roblox TV compatibility help explains phone/tablet casting, PC via HDMI, and supported Android TV alternatives. It does not claim to bypass Roblox device restrictions.
 - Artwork caching: memory plus 64 MB disk cache, console-tile fallback when no cover exists, and "With artwork" filtering.
 - Rich game details: format, confident region, disc number, metadata source, file size, CRC32, and the selected emulator with a "(not installed)" warning.
+- Per-game metadata refresh from game details: retries artwork lookup on demand, bypassing the rescan cooldown, and never replaces existing artwork with an empty result.
 - Multi-disc grouping: one card per game with a disc badge and an in-dialog disc switcher. Home shelves collapse discs to a single entry.
 - Recently Added and Play Next shelves (favorites plus recent launches), with Play Next as the initial focus.
 - D-pad/Back audit: Back returns to the previous screen from Library, Free Games, Settings, Apps, and the controller test; Home initial focus always lands on the first shelf or the empty-state action, never on the Roblox tile.
@@ -35,7 +36,7 @@ A remote-first Android TV gaming frontend for a user's own legally obtained retr
 3. Verify Roblox package visibility, launch behavior, and store availability on physical Android TV devices. Sideloading is user-managed and is not guaranteed or promoted as a compatibility bypass. **(Blocked: needs physical TV hardware; only an emulator is available here.)**
 
 ## Priority 1 - Library experience
-4. Artwork caching, metadata refresh, per-game metadata overrides, and robust fallback artwork. **(Implemented; per-game overrides remain limited to favorites, play time, and imported metadata.)**
+4. Artwork caching, metadata refresh, per-game metadata overrides, and robust fallback artwork. **(Implemented, including on-demand refresh per game from its details screen; manual overrides remain limited to favorites, hidden state, play time, and imported metadata.)**
 5. Rich game details: format, region when confidently detected, file size, CRC32, metadata source, and selected emulator. **(Implemented)**
 6. Multi-disc grouping and platform/artwork filters. **(Implemented)**
 7. Recently Added and Play Next shelves. **(Implemented)**

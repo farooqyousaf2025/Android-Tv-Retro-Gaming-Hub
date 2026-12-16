@@ -22,6 +22,7 @@ import com.couchretro.hub.data.local.GameEntity
 import com.couchretro.hub.data.preferences.AppearancePreferences
 import com.couchretro.hub.data.preferences.AppearanceSettings
 import com.couchretro.hub.data.repository.LibraryRepository
+import com.couchretro.hub.data.repository.MetadataRefreshStatus
 import com.couchretro.hub.data.repository.ScanProgress
 import com.couchretro.hub.data.repository.ScanStage
 import com.couchretro.hub.emulator.EmulatorId
@@ -64,6 +65,8 @@ data class AppUiState(
     val highContrastFocus: Boolean = false,
     /** Skips card and header transitions, or Android's animator scale is off. */
     val reduceMotion: Boolean = false,
+    /** True while a user-triggered artwork lookup is running. */
+    val metadataRefreshing: Boolean = false,
 )
 
 private data class LibraryState(
@@ -77,8 +80,14 @@ private data class UiCoreState(
     val library: LibraryState,
     val selectedUri: String?,
     val progress: ScanProgress?,
-    val message: String?,
+    val transient: TransientState,
     val emulators: List<InstalledEmulator>,
+)
+
+/** Message and in-flight flags that change often and are not part of the library. */
+private data class TransientState(
+    val message: String?,
+    val metadataRefreshing: Boolean,
 )
 
 private data class UiSettingsState(
@@ -101,6 +110,7 @@ class AppViewModel(
     private val selectedGameUri = MutableStateFlow<String?>(null)
     private val scanProgress = MutableStateFlow<ScanProgress?>(null)
     private val message = MutableStateFlow<String?>(null)
+    private val metadataRefreshing = MutableStateFlow(false)
     private val installedEmulators = MutableStateFlow<List<InstalledEmulator>>(emptyList())
     private val scanIssues = MutableStateFlow<List<ScanIssue>>(emptyList())
     private val installedApps = MutableStateFlow<List<InstalledApp>>(emptyList())
@@ -129,18 +139,22 @@ class AppViewModel(
         )
     }
 
+    private val transientState = combine(message, metadataRefreshing) { currentMessage, refreshing ->
+        TransientState(message = currentMessage, metadataRefreshing = refreshing)
+    }
+
     private val uiCoreState = combine(
         libraryState,
         selectedGameUri,
         scanProgress,
-        message,
+        transientState,
         installedEmulators,
-    ) { library, selectedUri, progress, currentMessage, emulators ->
+    ) { library, selectedUri, progress, transient, emulators ->
         UiCoreState(
             library = library,
             selectedUri = selectedUri,
             progress = progress,
-            message = currentMessage,
+            transient = transient,
             emulators = emulators,
         )
     }
@@ -172,13 +186,14 @@ class AppViewModel(
             installedEmulators = core.emulators,
             selectedGame = core.library.games.firstOrNull { it.uri == core.selectedUri },
             scanProgress = core.progress,
-            message = core.message,
+            message = core.transient.message,
             emulatorPrefsVersion = settings.emulatorPrefsVersion,
             foldersNeedingAccess = revokedFolders,
             scanIssues = issues,
             installedApps = settings.installedApps,
             highContrastFocus = settings.appearance.highContrastFocus,
             reduceMotion = settings.appearance.reduceMotion,
+            metadataRefreshing = core.transient.metadataRefreshing,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -283,8 +298,29 @@ class AppViewModel(
         }
     }
 
-    fun setConsoleEmulator(console: Console, emulatorId: EmulatorId?) {
-        emulatorPreferences.setPreferredEmulatorId(console, emulatorId)
+    /** Retries artwork lookup for one game, even if a scan tried recently. */
+    fun refreshMetadata(game: GameEntity) {
+        if (metadataRefreshing.value) return
+        metadataRefreshing.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                when (repository.refreshMetadata(game)) {
+                    MetadataRefreshStatus.UPDATED ->
+                        message.value = "Artwork updated."
+
+                    MetadataRefreshStatus.NO_ARTWORK ->
+                        message.value = "No artwork found."
+
+                    MetadataRefreshStatus.FAILED ->
+                        message.value = "Could not refresh metadata."
+                }
+            } finally {
+                metadataRefreshing.value = false
+            }
+        }
+    }
+
+    fun setConsoleEmulator(console: Console, emulatorId: EmulatorId?) {        emulatorPreferences.setPreferredEmulatorId(console, emulatorId)
         emulatorPrefsVersion.value += 1
         message.value = if (emulatorId == null) {
             "Using default emulator for ${console.shortName}."

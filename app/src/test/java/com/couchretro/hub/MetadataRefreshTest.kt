@@ -1,0 +1,97 @@
+package com.couchretro.hub
+
+import com.couchretro.hub.data.local.GameEntity
+import com.couchretro.hub.data.remote.ScrapedMetadata
+import com.couchretro.hub.data.remote.withScrapedMetadata
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class MetadataRefreshTest {
+    private val game = GameEntity(
+        uri = "content://roms/mario.nes",
+        sourceTreeUri = "content://tree/roms",
+        relativePath = "NES/mario.nes",
+        fileName = "Super Mario Bros. (World).nes",
+        displayName = "Super Mario Bros.",
+        platform = "nes",
+        fileSize = 24_576,
+        lastModified = 1_700_000_000_000L,
+        crc32 = "ABCD1234",
+        coverUrl = null,
+        description = null,
+        releaseYear = null,
+        lastPlayedAt = null,
+        metadataUpdatedAt = null,
+    )
+
+    @Test
+    fun `artwork and year are stored with a source and timestamp`() {
+        val refreshed = game.withScrapedMetadata(
+            ScrapedMetadata(
+                coverUrl = "https://example.invalid/mario.png",
+                description = "A plumber saves a kingdom.",
+                releaseYear = 1985,
+            ),
+            now = 42L,
+        )
+
+        assertEquals("https://example.invalid/mario.png", refreshed.coverUrl)
+        assertEquals("A plumber saves a kingdom.", refreshed.description)
+        assertEquals(1985, refreshed.releaseYear)
+        assertEquals("Libretro", refreshed.metadataSource)
+        assertEquals(42L, refreshed.metadataUpdatedAt)
+    }
+
+    @Test
+    fun `existing details survive a lookup that found nothing`() {
+        val stored = game.copy(
+            coverUrl = "https://example.invalid/old.png",
+            description = "Known description",
+            releaseYear = 1983,
+            metadataSource = "Libretro",
+            metadataUpdatedAt = 7L,
+        )
+
+        val refreshed = stored.withScrapedMetadata(
+            ScrapedMetadata(coverUrl = null, description = null, releaseYear = null),
+            now = 99L,
+        )
+
+        assertEquals("https://example.invalid/old.png", refreshed.coverUrl)
+        assertEquals("Known description", refreshed.description)
+        assertEquals(1983, refreshed.releaseYear)
+        assertEquals("Libretro", refreshed.metadataSource)
+        assertEquals(99L, refreshed.metadataUpdatedAt)
+    }
+
+    @Test
+    fun `an empty first lookup stays unsourced`() {
+        val refreshed = game.withScrapedMetadata(
+            ScrapedMetadata(coverUrl = null, description = null, releaseYear = null),
+            now = 5L,
+        )
+
+        assertNull(refreshed.coverUrl)
+        assertNull(refreshed.metadataSource)
+    }
+
+    @Test
+    fun `refresh does not change user library flags`() {
+        val stored = game.copy(favorite = true, hidden = true, playTimeMillis = 60_000L)
+
+        val refreshed = stored.withScrapedMetadata(
+            ScrapedMetadata(
+                coverUrl = "https://example.invalid/mario.png",
+                description = null,
+                releaseYear = 1985,
+            ),
+            now = 1L,
+        )
+
+        assertEquals(true, refreshed.favorite)
+        assertEquals(true, refreshed.hidden)
+        assertEquals(60_000L, refreshed.playTimeMillis)
+        assertEquals("Super Mario Bros.", refreshed.displayName)
+    }
+}

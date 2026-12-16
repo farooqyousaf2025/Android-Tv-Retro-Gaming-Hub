@@ -134,6 +134,8 @@ fun CouchRetroApp(viewModel: AppViewModel) {
                 onSetGameEmulator = viewModel::setGameEmulatorOverride,
                 allGames = uiState.games + uiState.hiddenGames,
                 onSelectGame = { disc -> viewModel.showGame(disc.uri) },
+                metadataRefreshing = uiState.metadataRefreshing,
+                onRefreshMetadata = { viewModel.refreshMetadata(game) },
             )
         }
     }

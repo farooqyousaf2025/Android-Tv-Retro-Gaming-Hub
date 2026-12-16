@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +64,8 @@ fun GameDetailsDialog(
     onSetGameEmulator: (GameEntity, EmulatorId?) -> Unit,
     allGames: List<GameEntity> = emptyList(),
     onSelectGame: (GameEntity) -> Unit = {},
+    metadataRefreshing: Boolean = false,
+    onRefreshMetadata: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val console = Console.fromId(game.platform)
@@ -105,6 +110,7 @@ fun GameDetailsDialog(
     }
     val emulatorInstalled = resolvedDefinition != null && supportedInstalled.any { it.definition.id == resolvedDefinition.id }
     var showEmulatorPicker by remember(game.uri) { mutableStateOf(false) }
+    val primaryActionFocus = remember { FocusRequester() }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -206,6 +212,13 @@ fun GameDetailsDialog(
                         fontSize = 13.sp,
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TvTextButton(
+                        text = stringResource(
+                            if (metadataRefreshing) R.string.refreshing_metadata else R.string.refresh_metadata,
+                        ),
+                        onClick = { if (!metadataRefreshing) onRefreshMetadata() },
                     )
                     if (discGames.size > 1) {
                         Spacer(Modifier.height(8.dp))
@@ -309,7 +322,10 @@ fun GameDetailsDialog(
                 )
                 Spacer(Modifier.width(8.dp))
                 if (emulatorInstalled) {
-                    Button(onClick = onPlay) {
+                    Button(
+                        onClick = onPlay,
+                        modifier = Modifier.focusRequester(primaryActionFocus),
+                    ) {
                         Text(stringResource(R.string.play))
                     }
                 } else if (preferredEmulator != null) {
@@ -327,11 +343,18 @@ fun GameDetailsDialog(
                                 runCatching { context.startActivity(web) }
                             }
                         },
+                        modifier = Modifier.focusRequester(primaryActionFocus),
                     ) {
                         Text(stringResource(R.string.install_emulator, preferredEmulator.displayName))
                     }
                 }
             }
+        }
+    }
+
+    LaunchedEffect(game.uri, emulatorInstalled, preferredEmulator?.id) {
+        if (emulatorInstalled || preferredEmulator != null) {
+            runCatching { primaryActionFocus.requestFocus() }
         }
     }
 }

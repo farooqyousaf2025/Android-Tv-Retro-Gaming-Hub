@@ -10,6 +10,7 @@ import com.couchretro.hub.data.backup.BackupApplyResult
 import com.couchretro.hub.data.backup.BackupFolder
 import com.couchretro.hub.data.backup.BackupGame
 import com.couchretro.hub.data.backup.LibraryBackup
+import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.data.local.FolderEntity
 import com.couchretro.hub.data.local.GameDao
 import com.couchretro.hub.data.local.GameEntity
@@ -18,6 +19,7 @@ import com.couchretro.hub.data.local.PlatformCount
 import com.couchretro.hub.data.remote.LibretroMetadataScraper
 import com.couchretro.hub.data.remote.MetadataScraper
 import com.couchretro.hub.data.remote.MetadataRefreshPolicy
+import com.couchretro.hub.data.remote.withScrapedMetadata
 import com.couchretro.hub.data.scanner.DeviceStorageScanner
 import com.couchretro.hub.data.scanner.RomNameParser
 import com.couchretro.hub.data.scanner.RomScanner
@@ -37,6 +39,13 @@ enum class ScanStage {
     FETCHING_METADATA,
     COMPLETE,
     ERROR,
+}
+
+/** Outcome of a user-triggered artwork lookup for a single game. */
+enum class MetadataRefreshStatus {
+    UPDATED,
+    NO_ARTWORK,
+    FAILED,
 }
 
 data class ScanProgress(
@@ -156,6 +165,36 @@ class LibraryRepository(
     suspend fun setGameHidden(uri: String, hidden: Boolean) {
         gameDao.updateHidden(uri, hidden)
     }
+
+    /**
+     * Looks up artwork for one game on demand, bypassing the rescan cooldown.
+     * Useful when the first scan ran offline or matched nothing.
+     */
+    suspend fun refreshMetadata(game: GameEntity): MetadataRefreshStatus =
+        withContext(Dispatchers.IO) {
+            val console = Console.fromId(game.platform)
+                ?: return@withContext MetadataRefreshStatus.FAILED
+            val rom = ScannedRom(
+                uri = game.uri,
+                sourceTreeUri = game.sourceTreeUri,
+                relativePath = game.relativePath,
+                fileName = game.fileName,
+                displayName = game.displayName,
+                platform = console,
+                fileSize = game.fileSize,
+                lastModified = game.lastModified,
+                crc32 = game.crc32,
+            )
+            val scraped = runCatching { metadataScraper.scrape(rom) }.getOrNull()
+                ?: return@withContext MetadataRefreshStatus.FAILED
+            val updated = game.withScrapedMetadata(scraped, System.currentTimeMillis())
+            gameDao.upsertAll(listOf(updated))
+            if (updated.coverUrl != null && updated.coverUrl != game.coverUrl) {
+                MetadataRefreshStatus.UPDATED
+            } else {
+                MetadataRefreshStatus.NO_ARTWORK
+            }
+        }
 
     suspend fun recordGameLaunch(uri: String) {
         gameDao.recordLaunch(uri, System.currentTimeMillis())
