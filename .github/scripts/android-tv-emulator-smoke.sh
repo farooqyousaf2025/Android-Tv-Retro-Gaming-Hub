@@ -42,10 +42,25 @@ if [ "$launched" != "true" ]; then
 fi
 
 echo "CouchRetro process is running on the Android TV emulator."
-adb shell input keyevent KEYCODE_DPAD_RIGHT
-adb shell input keyevent KEYCODE_DPAD_DOWN
-adb shell input keyevent KEYCODE_DPAD_LEFT
-adb shell input keyevent KEYCODE_DPAD_UP
-adb shell dumpsys activity activities | grep -m 1 "$PACKAGE"
+# Exercise the primary D-pad directions and ensure navigation does not crash
+# or send the activity to the background.
+for key in KEYCODE_DPAD_RIGHT KEYCODE_DPAD_DOWN KEYCODE_DPAD_LEFT KEYCODE_DPAD_UP; do
+  adb shell input keyevent "$key"
+  sleep 1
+  if ! adb shell pidof "$PACKAGE" >/dev/null 2>&1; then
+    echo "CouchRetro exited after $key."
+    adb logcat -d -t 2000
+    exit 1
+  fi
+done
+
+activity_state="$(adb shell dumpsys activity activities | tr -d '\r')"
+if ! printf '%s\n' "$activity_state" | grep -E 'mResumedActivity|topResumedActivity' | grep -q "$PACKAGE"; then
+  echo "CouchRetro is no longer the resumed activity after D-pad navigation."
+  printf '%s\n' "$activity_state" | grep -E 'mResumedActivity|topResumedActivity' || true
+  adb logcat -d -t 2000
+  exit 1
+fi
+
 adb exec-out screencap -p > android-tv-emulator.png
 test -s android-tv-emulator.png
