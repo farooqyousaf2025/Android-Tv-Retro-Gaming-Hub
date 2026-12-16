@@ -30,6 +30,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -312,6 +313,9 @@ private fun GameShelf(
 ) {
     SectionHeader(title = title)
     LazyRow(
+        // Preserve the last focused game card when a modal (such as Game Details)
+        // temporarily takes focus and then closes.
+        modifier = Modifier.focusRestorer(),
         contentPadding = PaddingValues(horizontal = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
