@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -307,7 +308,7 @@ fun HomeScreen(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun GameShelf(
+internal fun GameShelf(
     title: String,
     games: List<GameEntity>,
     onGameClick: (String) -> Unit,
@@ -325,11 +326,13 @@ private fun GameShelf(
             GameCard(
                 game = game,
                 onClick = { onGameClick(game.uri) },
-                modifier = if (index == 0 && initialFocusRequester != null) {
-                    Modifier.focusRequester(initialFocusRequester)
-                } else {
-                    Modifier
-                },
+                modifier = Modifier.testTag("game-card-${game.uri}").then(
+                    if (index == 0 && initialFocusRequester != null) {
+                        Modifier.focusRequester(initialFocusRequester)
+                    } else {
+                        Modifier
+                    },
+                ),
             )
         }
     }
