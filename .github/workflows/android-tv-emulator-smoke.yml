@@ -89,4 +89,6 @@ jobs:
           name: couchretro-android-tv-emulator-evidence
           path: |
             android-tv-emulator.png
+            app/build/reports/androidTests/connected/**
+            app/build/outputs/androidTest-results/connected/**
           if-no-files-found: ignore
