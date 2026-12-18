@@ -2,6 +2,7 @@ package com.couchretro.hub
 
 import com.couchretro.hub.data.local.GameEntity
 import com.couchretro.hub.data.remote.ScrapedMetadata
+import com.couchretro.hub.data.remote.missingArtwork
 import com.couchretro.hub.data.remote.withScrapedMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -93,5 +94,21 @@ class MetadataRefreshTest {
         assertEquals(true, refreshed.hidden)
         assertEquals(60_000L, refreshed.playTimeMillis)
         assertEquals("Super Mario Bros.", refreshed.displayName)
+    }
+
+    @Test
+    fun `bulk refresh only selects games without artwork`() {
+        val withCover = game.copy(
+            uri = "content://roms/zelda.nes",
+            coverUrl = "https://example.invalid/zelda.png",
+        )
+        val blankCover = game.copy(
+            uri = "content://roms/metroid.nes",
+            coverUrl = "  ",
+        )
+
+        val missing = listOf(withCover, game, blankCover).missingArtwork()
+
+        assertEquals(listOf(game.uri, blankCover.uri), missing.map { it.uri })
     }
 }

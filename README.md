@@ -44,11 +44,11 @@ Provider limitations:
 No commercial ROMs, BIOS files, firmware, or unverified game assets are bundled or redistributed.
 
 
-Metadata artwork lookup attempts are cached for 30 days, including unsuccessful lookups, so rescanning a large library does not repeatedly issue the same missing-artwork requests. Existing metadata remains available during the cooldown. When a scan ran offline or matched nothing, **Refresh metadata** in a game's details screen retries that one game immediately and reports what happened; a lookup that finds nothing keeps the existing artwork and details.
+Metadata artwork lookup attempts are cached for 30 days, including unsuccessful lookups, so rescanning a large library does not repeatedly issue the same missing-artwork requests. Existing metadata remains available during the cooldown. When a scan ran offline or matched nothing, **Refresh metadata** in a game's details screen retries that one game immediately and reports what happened; a lookup that finds nothing keeps the existing artwork and details. Settings → Artwork also offers **Refresh missing artwork**, which looks up every game that still has no cover one at a time, shows live progress and the current title, and can be stopped with **Cancel** without losing updates already made.
 
 ## Library metadata, controller test, and save states
 
-Settings & diagnostics exports and imports library metadata as a small versioned text file: favorites, hidden state, play time, folder registrations, and scraped details. ROMs, BIOS files, firmware, and save data are never included, and imports match games by their current location so nothing is created from a backup alone.
+Settings & diagnostics exports and imports library metadata as a small versioned text file: favorites, hidden state, play time, folder registrations, and scraped details. ROMs, BIOS files, firmware, and save data are never included, and imports match games by their current location so nothing is created from a backup alone. Game details shows stored play time and last-played date when present; CouchRetro does not invent a session length when an emulator exits.
 
 Search on Home covers every console at once and collapses multi-disc sets into one result. Hide game in a game's details screen removes it from shelves, counts, and search; use the per-console Hidden filter, or Search → Show hidden, to bring it back.
 

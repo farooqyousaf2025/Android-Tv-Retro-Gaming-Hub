@@ -15,3 +15,7 @@ fun GameEntity.withScrapedMetadata(scraped: ScrapedMetadata, now: Long): GameEnt
         metadataUpdatedAt = now,
         metadataSource = metadataSource ?: scraped.coverUrl?.let { "Libretro" },
     )
+
+/** Games that still have no cover artwork and are eligible for a bulk lookup. */
+fun List<GameEntity>.missingArtwork(): List<GameEntity> =
+    filter { it.coverUrl.isNullOrBlank() }

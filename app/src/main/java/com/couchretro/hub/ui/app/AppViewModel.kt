@@ -21,6 +21,7 @@ import com.couchretro.hub.data.local.FolderEntity
 import com.couchretro.hub.data.local.GameEntity
 import com.couchretro.hub.data.preferences.AppearancePreferences
 import com.couchretro.hub.data.preferences.AppearanceSettings
+import com.couchretro.hub.data.repository.ArtworkRefreshProgress
 import com.couchretro.hub.data.repository.LibraryRepository
 import com.couchretro.hub.data.repository.MetadataRefreshStatus
 import com.couchretro.hub.data.repository.ScanProgress
@@ -67,6 +68,8 @@ data class AppUiState(
     val reduceMotion: Boolean = false,
     /** True while a user-triggered artwork lookup is running. */
     val metadataRefreshing: Boolean = false,
+    /** Non-null while the bulk missing-artwork refresh is running. */
+    val artworkRefresh: ArtworkRefreshProgress? = null,
 )
 
 private data class LibraryState(
@@ -88,6 +91,7 @@ private data class UiCoreState(
 private data class TransientState(
     val message: String?,
     val metadataRefreshing: Boolean,
+    val artworkRefresh: ArtworkRefreshProgress?,
 )
 
 private data class UiSettingsState(
@@ -111,6 +115,7 @@ class AppViewModel(
     private val scanProgress = MutableStateFlow<ScanProgress?>(null)
     private val message = MutableStateFlow<String?>(null)
     private val metadataRefreshing = MutableStateFlow(false)
+    private val artworkRefresh = MutableStateFlow<ArtworkRefreshProgress?>(null)
     private val installedEmulators = MutableStateFlow<List<InstalledEmulator>>(emptyList())
     private val scanIssues = MutableStateFlow<List<ScanIssue>>(emptyList())
     private val installedApps = MutableStateFlow<List<InstalledApp>>(emptyList())
@@ -124,6 +129,7 @@ class AppViewModel(
         folders.filterNot(repository::hasFolderAccess).map { it.uri }.toSet()
     }.flowOn(Dispatchers.IO)
     private var scanJob: Job? = null
+    private var artworkRefreshJob: Job? = null
 
     private val libraryState = combine(
         repository.observeGames(),
@@ -139,8 +145,16 @@ class AppViewModel(
         )
     }
 
-    private val transientState = combine(message, metadataRefreshing) { currentMessage, refreshing ->
-        TransientState(message = currentMessage, metadataRefreshing = refreshing)
+    private val transientState = combine(
+        message,
+        metadataRefreshing,
+        artworkRefresh,
+    ) { currentMessage, refreshing, bulkRefresh ->
+        TransientState(
+            message = currentMessage,
+            metadataRefreshing = refreshing,
+            artworkRefresh = bulkRefresh,
+        )
     }
 
     private val uiCoreState = combine(
@@ -194,6 +208,7 @@ class AppViewModel(
             highContrastFocus = settings.appearance.highContrastFocus,
             reduceMotion = settings.appearance.reduceMotion,
             metadataRefreshing = core.transient.metadataRefreshing,
+            artworkRefresh = core.transient.artworkRefresh,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -320,7 +335,46 @@ class AppViewModel(
         }
     }
 
-    fun setConsoleEmulator(console: Console, emulatorId: EmulatorId?) {        emulatorPreferences.setPreferredEmulatorId(console, emulatorId)
+    /** Retries artwork lookup for every game that still has no cover art. */
+    fun refreshMissingArtwork() {
+        if (artworkRefreshJob?.isActive == true) return
+        artworkRefreshJob = viewModelScope.launch(Dispatchers.IO) {
+            var latest: ArtworkRefreshProgress? = null
+            try {
+                val summary = repository.refreshMissingArtwork { progress ->
+                    latest = progress
+                    artworkRefresh.value = progress
+                }
+                message.value = when {
+                    summary.total == 0 -> "Every game already has artwork."
+                    summary.cancelled ->
+                        "Artwork refresh stopped after ${summary.checked} of ${summary.total} checked " +
+                            "(${summary.updated} updated)."
+                    summary.updated == 0 ->
+                        "No new artwork found for ${summary.total} games."
+                    else ->
+                        "Artwork updated for ${summary.updated} of ${summary.total} games."
+                }
+            } catch (_: CancellationException) {
+                val progress = latest
+                message.value = if (progress == null) {
+                    "Artwork refresh cancelled."
+                } else {
+                    "Artwork refresh stopped after ${progress.completed} of ${progress.total} checked " +
+                        "(${progress.updated} updated)."
+                }
+            } finally {
+                artworkRefresh.value = null
+            }
+        }
+    }
+
+    fun cancelArtworkRefresh() {
+        artworkRefreshJob?.cancel()
+    }
+
+    fun setConsoleEmulator(console: Console, emulatorId: EmulatorId?) {
+        emulatorPreferences.setPreferredEmulatorId(console, emulatorId)
         emulatorPrefsVersion.value += 1
         message.value = if (emulatorId == null) {
             "Using default emulator for ${console.shortName}."

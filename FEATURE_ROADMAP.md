@@ -17,8 +17,9 @@ A remote-first Android TV gaming frontend for a user's own legally obtained retr
 - Roblox launcher tile: detects the official Android package, launches it separately when installed, and opens its Google Play listing when not detected.
 - Roblox TV compatibility help explains phone/tablet casting, PC via HDMI, and supported Android TV alternatives. It does not claim to bypass Roblox device restrictions.
 - Artwork caching: memory plus 64 MB disk cache, console-tile fallback when no cover exists, and "With artwork" filtering.
-- Rich game details: format, confident region, disc number, metadata source, file size, CRC32, and the selected emulator with a "(not installed)" warning.
+- Rich game details: format, confident region, disc number, metadata source, file size, CRC32, and the selected emulator with a "(not installed)" warning. Shows stored play time and last-played date when present.
 - Per-game metadata refresh from game details: retries artwork lookup on demand, bypassing the rescan cooldown, and never replaces existing artwork with an empty result.
+- Bulk artwork refresh in Settings: looks up every game without cover art one at a time, with live progress, the current title, D-pad-focusable Cancel, and a summary; partial results are kept.
 - Multi-disc grouping: one card per game with a disc badge and an in-dialog disc switcher. Home shelves collapse discs to a single entry.
 - Recently Added and Play Next shelves (favorites plus recent launches), with Play Next as the initial focus.
 - D-pad/Back audit: Back returns to the previous screen from Library, Free Games, Settings, Apps, and the controller test; Home initial focus always lands on the first shelf or the empty-state action, never on the Roblox tile; closing game details restores focus to the card that opened it.

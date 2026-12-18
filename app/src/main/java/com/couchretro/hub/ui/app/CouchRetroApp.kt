@@ -88,6 +88,8 @@ fun CouchRetroApp(viewModel: AppViewModel) {
                         onOpenControllerTest = { navController.navigate("controller-test") },
                         onSetHighContrastFocus = viewModel::setHighContrastFocus,
                         onSetReduceMotion = viewModel::setReduceMotion,
+                        onRefreshMissingArtwork = viewModel::refreshMissingArtwork,
+                        onCancelArtworkRefresh = viewModel::cancelArtworkRefresh,
                         onError = viewModel::showMessage,
                     )
                 }

@@ -85,4 +85,11 @@
 <string name="appearance_help">High-contrast focus widens card outlines and uses a warm colour. Reduce motion skips card and background transitions, and CouchRetro already follows Android\'s remove-animations setting. These options are stored on this device only.</string>
 <string name="setting_on">On</string>
 <string name="setting_off">Off</string>
+<string name="artwork_section">Artwork</string>
+<string name="artwork_missing_label">Games without artwork</string>
+<string name="artwork_refresh_missing">Refresh missing artwork</string>
+<string name="artwork_refresh_progress">%1$d of %2$d checked, %3$d updated</string>
+<string name="artwork_refresh_help">Looks up cover art for games that do not have any yet, one at a time. Existing artwork and details are never replaced, and you can stop at any time.</string>
+<string name="play_time_label">Play time</string>
+<string name="last_played_label">Played</string>
 </resources>

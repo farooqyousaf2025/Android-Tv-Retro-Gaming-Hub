@@ -205,6 +205,18 @@ fun GameDetailsDialog(
                             value = game.metadataSource ?: stringResource(R.string.metadata_unknown),
                         )
                     }
+                    if (game.playTimeMillis > 0) {
+                        InfoRow(
+                            label = stringResource(R.string.play_time_label),
+                            value = formatPlayTime(game.playTimeMillis),
+                        )
+                    }
+                    game.lastPlayedAt?.let { playedAt ->
+                        InfoRow(
+                            label = stringResource(R.string.last_played_label),
+                            value = formatLastPlayed(playedAt),
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = game.description ?: stringResource(R.string.no_description),

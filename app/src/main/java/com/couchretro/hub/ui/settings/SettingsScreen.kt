@@ -1,6 +1,9 @@
 package com.couchretro.hub.ui.settings
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -55,6 +58,8 @@ fun SettingsScreen(
     onOpenControllerTest: () -> Unit,
     onSetHighContrastFocus: (Boolean) -> Unit,
     onSetReduceMotion: (Boolean) -> Unit,
+    onRefreshMissingArtwork: () -> Unit,
+    onCancelArtworkRefresh: () -> Unit,
     onError: (String) -> Unit,
 ) {
     val pickerUnavailable = stringResource(R.string.file_picker_unavailable)
@@ -75,6 +80,21 @@ fun SettingsScreen(
     }
     BackHandler(onBack = onBack)
     val entryFocus = remember { FocusRequester() }
+    val refreshFocus = remember { FocusRequester() }
+    val cancelFocus = remember { FocusRequester() }
+    var refreshWasActive by remember { mutableStateOf(false) }
+    val artworkRefreshActive = uiState.artworkRefresh != null
+    LaunchedEffect(artworkRefreshActive) {
+        if (artworkRefreshActive) {
+            refreshWasActive = true
+            withFrameNanos { }
+            runCatching { cancelFocus.requestFocus() }
+        } else if (refreshWasActive) {
+            refreshWasActive = false
+            withFrameNanos { }
+            runCatching { refreshFocus.requestFocus() }
+        }
+    }
     LaunchedEffect(Unit) {
         repeat(6) {
             withFrameNanos { }
@@ -150,6 +170,62 @@ fun SettingsScreen(
                         hasAccess = folder.uri !in uiState.foldersNeedingAccess,
                     )
                 }
+            }
+
+            item {
+                Spacer(Modifier.height(16.dp))
+                SectionTitle(stringResource(R.string.artwork_section))
+                val missingArtwork = remember(uiState.games, uiState.hiddenGames) {
+                    (uiState.games + uiState.hiddenGames).count { it.coverUrl.isNullOrBlank() }
+                }
+                InfoRow(
+                    label = stringResource(R.string.artwork_missing_label),
+                    value = missingArtwork.toString(),
+                )
+                val refresh = uiState.artworkRefresh
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = onRefreshMissingArtwork,
+                        enabled = refresh == null,
+                        modifier = Modifier.focusRequester(refreshFocus),
+                    ) {
+                        Text(stringResource(R.string.artwork_refresh_missing))
+                    }
+                    if (refresh != null) {
+                        Button(
+                            onClick = onCancelArtworkRefresh,
+                            modifier = Modifier.focusRequester(cancelFocus),
+                        ) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                    }
+                }
+                if (refresh != null) {
+                    Text(
+                        text = stringResource(
+                            R.string.artwork_refresh_progress,
+                            refresh.completed,
+                            refresh.total,
+                            refresh.updated,
+                        ),
+                        color = TextPrimary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Text(
+                        text = refresh.currentName,
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.artwork_refresh_help),
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
             }
 
             item {

@@ -19,6 +19,7 @@ import com.couchretro.hub.data.local.PlatformCount
 import com.couchretro.hub.data.remote.LibretroMetadataScraper
 import com.couchretro.hub.data.remote.MetadataScraper
 import com.couchretro.hub.data.remote.MetadataRefreshPolicy
+import com.couchretro.hub.data.remote.missingArtwork
 import com.couchretro.hub.data.remote.withScrapedMetadata
 import com.couchretro.hub.data.scanner.DeviceStorageScanner
 import com.couchretro.hub.data.scanner.RomNameParser
@@ -26,10 +27,13 @@ import com.couchretro.hub.data.scanner.RomScanner
 import com.couchretro.hub.data.scanner.ScanEvent
 import com.couchretro.hub.data.scanner.ScanReconciler
 import com.couchretro.hub.data.scanner.ScannedRom
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -47,6 +51,21 @@ enum class MetadataRefreshStatus {
     NO_ARTWORK,
     FAILED,
 }
+
+/** Live progress for the bulk "refresh missing artwork" action. */
+data class ArtworkRefreshProgress(
+    val completed: Int,
+    val total: Int,
+    val updated: Int,
+    val currentName: String,
+)
+
+data class ArtworkRefreshSummary(
+    val total: Int,
+    val checked: Int,
+    val updated: Int,
+    val cancelled: Boolean,
+)
 
 data class ScanProgress(
     val stage: ScanStage,
@@ -172,20 +191,9 @@ class LibraryRepository(
      */
     suspend fun refreshMetadata(game: GameEntity): MetadataRefreshStatus =
         withContext(Dispatchers.IO) {
-            val console = Console.fromId(game.platform)
+            val rom = game.toScannedRom()
                 ?: return@withContext MetadataRefreshStatus.FAILED
-            val rom = ScannedRom(
-                uri = game.uri,
-                sourceTreeUri = game.sourceTreeUri,
-                relativePath = game.relativePath,
-                fileName = game.fileName,
-                displayName = game.displayName,
-                platform = console,
-                fileSize = game.fileSize,
-                lastModified = game.lastModified,
-                crc32 = game.crc32,
-            )
-            val scraped = runCatching { metadataScraper.scrape(rom) }.getOrNull()
+            val scraped = scrapeOrNull(rom)
                 ?: return@withContext MetadataRefreshStatus.FAILED
             val updated = game.withScrapedMetadata(scraped, System.currentTimeMillis())
             gameDao.upsertAll(listOf(updated))
@@ -195,6 +203,78 @@ class LibraryRepository(
                 MetadataRefreshStatus.NO_ARTWORK
             }
         }
+
+    /**
+     * Looks up artwork for every game that still has none, one at a time so it can
+     * be cancelled and so the archive host is not hammered. Stops early when the
+     * caller's coroutine is cancelled, keeping whatever was already updated.
+     */
+    suspend fun refreshMissingArtwork(
+        onProgress: (ArtworkRefreshProgress) -> Unit = {},
+    ): ArtworkRefreshSummary = withContext(Dispatchers.IO) {
+        val missing = gameDao.getAll().missingArtwork()
+        var checked = 0
+        var updated = 0
+        var cancelled = false
+        for (game in missing) {
+            if (!currentCoroutineContext().isActive) {
+                cancelled = true
+                break
+            }
+            onProgress(
+                ArtworkRefreshProgress(
+                    completed = checked,
+                    total = missing.size,
+                    updated = updated,
+                    currentName = game.displayName,
+                ),
+            )
+            val scraped = game.toScannedRom()?.let { scrapeOrNull(it) }
+            if (scraped != null) {
+                val refreshed = game.withScrapedMetadata(scraped, System.currentTimeMillis())
+                gameDao.upsertAll(listOf(refreshed))
+                if (!refreshed.coverUrl.isNullOrBlank()) updated++
+            }
+            checked++
+            onProgress(
+                ArtworkRefreshProgress(
+                    completed = checked,
+                    total = missing.size,
+                    updated = updated,
+                    currentName = game.displayName,
+                ),
+            )
+        }
+        ArtworkRefreshSummary(
+            total = missing.size,
+            checked = checked,
+            updated = updated,
+            cancelled = cancelled,
+        )
+    }
+
+    private suspend fun scrapeOrNull(rom: ScannedRom) = try {
+        metadataScraper.scrape(rom)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun GameEntity.toScannedRom(): ScannedRom? {
+        val console = Console.fromId(platform) ?: return null
+        return ScannedRom(
+            uri = uri,
+            sourceTreeUri = sourceTreeUri,
+            relativePath = relativePath,
+            fileName = fileName,
+            displayName = displayName,
+            platform = console,
+            fileSize = fileSize,
+            lastModified = lastModified,
+            crc32 = crc32,
+        )
+    }
 
     suspend fun recordGameLaunch(uri: String) {
         gameDao.recordLaunch(uri, System.currentTimeMillis())
