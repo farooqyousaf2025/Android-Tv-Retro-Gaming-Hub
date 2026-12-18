@@ -21,14 +21,15 @@ A remote-first Android TV gaming frontend for a user's own legally obtained retr
 - Per-game metadata refresh from game details: retries artwork lookup on demand, bypassing the rescan cooldown, and never replaces existing artwork with an empty result.
 - Multi-disc grouping: one card per game with a disc badge and an in-dialog disc switcher. Home shelves collapse discs to a single entry.
 - Recently Added and Play Next shelves (favorites plus recent launches), with Play Next as the initial focus.
-- D-pad/Back audit: Back returns to the previous screen from Library, Free Games, Settings, Apps, and the controller test; Home initial focus always lands on the first shelf or the empty-state action, never on the Roblox tile.
+- D-pad/Back audit: Back returns to the previous screen from Library, Free Games, Settings, Apps, and the controller test; Home initial focus always lands on the first shelf or the empty-state action, never on the Roblox tile; closing game details restores focus to the card that opened it.
 - Installed Android game launcher: queries `CATEGORY_LAUNCHER` and `CATEGORY_LEANBACK_LAUNCHER` and launches games as separate apps. No packages are downloaded or modified.
 - Roblox resilience: installed, not installed, and installed-without-a-TV-launcher-entry states, each with honest guidance.
 - Library metadata backup: versioned plain-text export and import of favorites, play time, folders, and scraped metadata. ROM, BIOS, firmware, and save data are never included.
 - Controller test screen: lists input devices reported by Android and shows live key/axis activity, so users can confirm a controller is visible to games.
 - Appearance options: high-contrast focus rings and reduced motion, stored on the device. Reduced motion also honours Android's system remove-animations setting.
 - Emulator hand-off contract: RetroArch receives the content URI as the `ROM` intent extra plus an optional `LIBRETRO` core path through `RetroActivityFuture`. Verified end to end on an Android TV emulator with FBNeo and mGBA cores.
-- GitHub Actions runs unit tests, assembles the debug APK, and uploads the APK artifact for 14 days after a successful build.
+- GitHub Actions runs unit tests, assembles the debug APK, runs Compose instrumentation tests on an Android TV emulator, and uploads the APK and test reports as artifacts for 14 days after a successful build.
+- Focus restoration: closing game details returns D-pad focus to the originating game card, covered by an emulator instrumentation test.
 
 ## Priority 0 - Reliability
 1. Emulator profiles per console, installed emulator selection, URI grant validation, and actionable launch errors. **(Implemented)**
