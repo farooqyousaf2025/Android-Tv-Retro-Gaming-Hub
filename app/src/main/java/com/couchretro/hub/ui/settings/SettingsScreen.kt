@@ -38,6 +38,7 @@ import androidx.tv.material3.Text
 import com.couchretro.hub.R
 import com.couchretro.hub.data.diagnostics.DiagnosticsEnvironment
 import com.couchretro.hub.data.diagnostics.DiagnosticsReport
+import com.couchretro.hub.data.local.FolderEntity
 import com.couchretro.hub.ui.app.AppUiState
 import com.couchretro.hub.ui.common.DialogDivider
 import com.couchretro.hub.ui.common.InfoRow
@@ -60,6 +61,7 @@ fun SettingsScreen(
     onSetReduceMotion: (Boolean) -> Unit,
     onRefreshMissingArtwork: () -> Unit,
     onCancelArtworkRefresh: () -> Unit,
+    onRescanFolder: (FolderEntity) -> Unit,
     onError: (String) -> Unit,
 ) {
     val pickerUnavailable = stringResource(R.string.file_picker_unavailable)
@@ -168,6 +170,7 @@ fun SettingsScreen(
                     FolderRow(
                         name = folder.displayName.ifBlank { "Folder ${index + 1}" },
                         hasAccess = folder.uri !in uiState.foldersNeedingAccess,
+                        onRescan = { onRescanFolder(folder) },
                     )
                 }
             }
@@ -377,12 +380,12 @@ private fun SectionTitle(title: String) {
 private fun FolderRow(
     name: String,
     hasAccess: Boolean,
+    onRescan: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -402,5 +405,9 @@ private fun FolderRow(
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
         )
+        Spacer(Modifier.width(12.dp))
+        Button(onClick = onRescan) {
+            Text(stringResource(R.string.rescan))
+        }
     }
 }

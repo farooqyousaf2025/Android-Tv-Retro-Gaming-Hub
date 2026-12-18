@@ -90,6 +90,7 @@ fun CouchRetroApp(viewModel: AppViewModel) {
                         onSetReduceMotion = viewModel::setReduceMotion,
                         onRefreshMissingArtwork = viewModel::refreshMissingArtwork,
                         onCancelArtworkRefresh = viewModel::cancelArtworkRefresh,
+                        onRescanFolder = viewModel::rescanFolder,
                         onError = viewModel::showMessage,
                     )
                 }

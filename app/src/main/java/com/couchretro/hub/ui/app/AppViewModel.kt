@@ -265,6 +265,12 @@ class AppViewModel(
         }
     }
 
+    fun rescanFolder(folder: FolderEntity) {
+        startScan {
+            repository.rescanFolder(folder).collect(::handleProgress)
+        }
+    }
+
     fun scanDeviceStorage() {
         startScan {
             repository.scanDeviceStorage().collect(::handleProgress)

@@ -389,6 +389,18 @@ class LibraryRepository(
         }
     }.flowOn(Dispatchers.IO)
 
+    /** Rescans one registered folder without touching the others. */
+    fun rescanFolder(folder: FolderEntity): Flow<ScanProgress> = flow {
+        scanMutex.withLock {
+            val events = if (folder.sourceType == "device") {
+                scanDeviceFolder(folder)
+            } else {
+                scanFolderInternal(Uri.parse(folder.uri), folder)
+            }
+            events.collect { emit(it) }
+        }
+    }.flowOn(Dispatchers.IO)
+
     fun scanDeviceStorage(): Flow<ScanProgress> = flow {
         scanMutex.withLock {
             val folder = FolderEntity(
