@@ -10,12 +10,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.window.Dialog
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.couchretro.hub.data.local.GameEntity
+import com.couchretro.hub.emulator.Emulators
+import com.couchretro.hub.emulator.EmulatorPreferences
+import com.couchretro.hub.emulator.InstalledEmulator
+import com.couchretro.hub.ui.common.GameDetailsDialog
 import com.couchretro.hub.ui.theme.CouchRetroTheme
-import androidx.tv.material3.Button
-import androidx.tv.material3.Text
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,7 +28,7 @@ class GameShelfFocusRestorationTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun dismissingDetailsRestoresFocusToTheGameCardThatOpenedIt() {
+    fun dismissingActualGameDetailsDialogRestoresFocusToTheGameCardThatOpenedIt() {
         val game = GameEntity(
             uri = "content://couchretro-test/games/sample.nes",
             sourceTreeUri = "content://couchretro-test",
@@ -43,8 +45,16 @@ class GameShelfFocusRestorationTest {
             lastPlayedAt = null,
             metadataUpdatedAt = null,
         )
-
         val initialFocus = FocusRequester()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val emulatorPreferences = EmulatorPreferences(context).apply {
+            setPreferredEmulatorId(com.couchretro.hub.data.local.Console.NES, null)
+            setGameEmulatorOverride(game.uri, null)
+        }
+        val installedEmulators = listOf(
+            InstalledEmulator(Emulators.retroArch, Emulators.retroArch.packageNames.first()),
+        )
+
         composeRule.setContent {
             CouchRetroTheme {
                 var detailsOpen by remember { mutableStateOf(false) }
@@ -57,11 +67,18 @@ class GameShelfFocusRestorationTest {
                 )
 
                 if (detailsOpen) {
-                    Dialog(onDismissRequest = { detailsOpen = false }) {
-                        Button(onClick = { detailsOpen = false }) {
-                            Text("Dismiss details")
-                        }
-                    }
+                    GameDetailsDialog(
+                        game = game,
+                        installedEmulators = installedEmulators,
+                        emulatorPreferences = emulatorPreferences,
+                        emulatorPrefsVersion = 0,
+                        onDismiss = { detailsOpen = false },
+                        onPlay = {},
+                        onToggleFavorite = {},
+                        onToggleHidden = {},
+                        onSetConsoleEmulator = { _, _ -> },
+                        onSetGameEmulator = { _, _ -> },
+                    )
                 }
             }
         }
@@ -73,9 +90,11 @@ class GameShelfFocusRestorationTest {
         gameCard.assertIsFocused()
         gameCard.performClick()
 
-        composeRule.onNodeWithText("Dismiss details").assertExists()
-        composeRule.onNodeWithText("Dismiss details").performClick()
+        // The production dialog moves initial focus to its primary Play action.
+        composeRule.onNodeWithText("Play").assertIsFocused()
+        composeRule.onNodeWithText("Close").performClick()
 
+        // focusRestorer() on the production shelf should return focus to this card.
         gameCard.assertIsFocused()
     }
 }
