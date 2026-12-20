@@ -406,7 +406,10 @@ private fun FolderRow(
             fontWeight = FontWeight.Medium,
         )
         Spacer(Modifier.width(12.dp))
-        Button(onClick = onRescan) {
+        Button(
+            onClick = onRescan,
+            enabled = hasAccess,
+        ) {
             Text(stringResource(R.string.rescan))
         }
     }
