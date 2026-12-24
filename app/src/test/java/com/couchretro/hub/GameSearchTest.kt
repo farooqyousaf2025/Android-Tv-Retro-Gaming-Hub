@@ -2,6 +2,7 @@ package com.couchretro.hub
 
 import com.couchretro.hub.data.library.GameSearch
 import com.couchretro.hub.data.local.GameEntity
+import com.couchretro.hub.data.metadata.effectiveTitle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,6 +13,7 @@ class GameSearchTest {
         displayName: String = fileName.substringBeforeLast('.'),
         platform: String = "nes",
         hidden: Boolean = false,
+        customTitle: String? = null,
     ) = GameEntity(
         uri = "content://roms/$fileName",
         sourceTreeUri = "content://tree/roms",
@@ -28,6 +30,7 @@ class GameSearchTest {
         lastPlayedAt = null,
         metadataUpdatedAt = null,
         hidden = hidden,
+        customTitle = customTitle,
     )
 
     @Test
@@ -87,5 +90,34 @@ class GameSearchTest {
         )
         val results = GameSearch.search(games, "mario")
         assertEquals("Mario Adventure", results.first().displayName)
+    }
+
+    @Test
+    fun `custom titles are searchable alongside scanned names and filenames`() {
+        val games = listOf(
+            game("smb.nes", displayName = "Super Mario Bros", customTitle = "Classic Platformer"),
+            game("Mario Adventure.nes", displayName = "Mario Adventure"),
+        )
+
+        val renamed = GameSearch.search(games, "classic").single()
+        assertEquals("smb.nes", renamed.fileName)
+        assertEquals("Classic Platformer", renamed.effectiveTitle)
+        // The scanned name and the filename both remain searchable.
+        assertEquals(1, GameSearch.search(games, "smb").size)
+        assertEquals(2, GameSearch.search(games, "mario").size)
+    }
+
+    @Test
+    fun `custom titles drive search ranking`() {
+        val games = listOf(
+            // Matches "mario" only through its filename, so it ranks last.
+            game("Mario.nes", displayName = "Adventure"),
+            // The custom title starts with "mario", so it ranks first.
+            game("smb.nes", displayName = "Super Mario Bros", customTitle = "Mario Classic"),
+        )
+
+        val results = GameSearch.search(games, "mario")
+
+        assertEquals(listOf("smb.nes", "Mario.nes"), results.map { it.fileName })
     }
 }

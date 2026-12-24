@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,10 +45,13 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.couchretro.hub.R
+import com.couchretro.hub.data.covers.CustomCoverFiles
 import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.data.local.GameEntity
+import com.couchretro.hub.data.metadata.effectiveTitle
 import com.couchretro.hub.ui.theme.TextPrimary
 import com.couchretro.hub.ui.theme.TextSecondary
+import java.io.File
 
 @Composable
 fun GameCover(
@@ -58,8 +62,23 @@ fun GameCover(
     val console = Console.fromId(game.platform)
     val accent = console?.let { Color(it.accentColor) } ?: Color(0xFF6C7A89)
     val shape = RoundedCornerShape(12.dp)
-    val coverUrl = game.coverUrl
-    var imageFailed by remember(coverUrl) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val title = game.effectiveTitle
+    // A user-chosen cover lives in private storage and wins over scraped artwork.
+    val customCover = remember(game.customCoverFile) {
+        game.customCoverFile
+            ?.takeIf(CustomCoverFiles::isSafeName)
+            ?.let { File(File(context.filesDir, CustomCoverFiles.DIRECTORY), it) }
+            ?.takeIf { it.isFile }
+    }
+    val scrapedCoverUrl = game.coverUrl?.takeIf { it.isNotBlank() }
+    var customCoverFailed by remember(customCover) { mutableStateOf(false) }
+    var scrapedCoverFailed by remember(scrapedCoverUrl) { mutableStateOf(false) }
+    val coverModel: Any? = when {
+        customCover != null && !customCoverFailed -> customCover
+        scrapedCoverUrl != null && !scrapedCoverFailed -> scrapedCoverUrl
+        else -> null
+    }
 
     Box(
         modifier = modifier
@@ -70,16 +89,19 @@ fun GameCover(
                 ),
             ),
     ) {
-        if (!coverUrl.isNullOrBlank() && !imageFailed) {
+        if (coverModel != null) {
             AsyncImage(
-                model = coverUrl,
-                contentDescription = game.displayName,
+                model = coverModel,
+                contentDescription = title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                onError = { imageFailed = true },
+                onError = {
+                    // Fall back to scraped art, then to the console tile.
+                    if (coverModel is File) customCoverFailed = true else scrapedCoverFailed = true
+                },
             )
         }
-        if (coverUrl.isNullOrBlank() || imageFailed) {
+        if (coverModel == null) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -95,7 +117,7 @@ fun GameCover(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = game.displayName,
+                    text = title,
                     color = Color.White.copy(alpha = 0.82f),
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,
@@ -118,7 +140,7 @@ fun GameCover(
                     ),
             )
             Text(
-                text = game.displayName,
+                text = title,
                 color = Color.White,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,

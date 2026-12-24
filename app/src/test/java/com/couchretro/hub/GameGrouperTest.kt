@@ -12,6 +12,7 @@ class GameGrouperTest {
         displayName: String,
         platform: String = "ps1",
         uri: String = "content://roms/$fileName",
+        customTitle: String? = null,
     ) = GameEntity(
         uri = uri,
         sourceTreeUri = "content://tree/roms",
@@ -27,7 +28,22 @@ class GameGrouperTest {
         releaseYear = null,
         lastPlayedAt = null,
         metadataUpdatedAt = null,
+        customTitle = customTitle,
     )
+
+    @Test
+    fun `discs renamed to the same custom title stay grouped under it`() {
+        val groups = GameGrouper.group(
+            listOf(
+                game("Final Fantasy VII (Disc 2).cue", "Final Fantasy VII", customTitle = "FF7 (my copy)"),
+                game("Final Fantasy VII (Disc 1).cue", "Final Fantasy VII", customTitle = "FF7 (my copy)"),
+            ),
+        )
+
+        assertEquals(1, groups.size)
+        assertEquals("FF7 (my copy)", groups.single().title)
+        assertEquals(listOf(1, 2), groups.single().games.map { GameGrouper.discNumber(it) })
+    }
 
     @Test
     fun `discs of the same game are grouped and ordered`() {

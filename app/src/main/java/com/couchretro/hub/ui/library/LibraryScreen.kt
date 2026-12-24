@@ -42,6 +42,8 @@ import com.couchretro.hub.data.library.GameGroup
 import com.couchretro.hub.data.library.GameGrouper
 import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.data.local.GameEntity
+import com.couchretro.hub.data.metadata.effectiveTitle
+import com.couchretro.hub.data.metadata.hasArtwork
 import com.couchretro.hub.ui.app.AppUiState
 import com.couchretro.hub.ui.common.GameCard
 import com.couchretro.hub.ui.common.LocalAppearance
@@ -86,8 +88,9 @@ fun LibraryScreen(
     val filteredGames = candidates.filter { game ->
         (filter != GameFilter.FAVORITES || game.favorite) &&
             (filter != GameFilter.RECENT || game.lastPlayedAt != null) &&
-            (filter != GameFilter.ARTWORK || !game.coverUrl.isNullOrBlank()) &&
+            (filter != GameFilter.ARTWORK || game.hasArtwork) &&
             (query.isBlank() ||
+                game.effectiveTitle.contains(query, ignoreCase = true) ||
                 game.displayName.contains(query, ignoreCase = true) ||
                 game.fileName.contains(query, ignoreCase = true) ||
                 game.platform.contains(query, ignoreCase = true))

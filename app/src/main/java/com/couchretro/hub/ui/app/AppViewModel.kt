@@ -16,9 +16,14 @@ import com.couchretro.hub.data.diagnostics.DiagnosticsReport
 import com.couchretro.hub.data.diagnostics.DiagnosticsSnapshot
 import com.couchretro.hub.data.diagnostics.FolderDiagnostic
 import com.couchretro.hub.data.diagnostics.ScanIssue
+import com.couchretro.hub.data.library.CollectionRules
+import com.couchretro.hub.data.local.CollectionEntity
+import com.couchretro.hub.data.local.CollectionGameEntity
 import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.data.local.FolderEntity
 import com.couchretro.hub.data.local.GameEntity
+import com.couchretro.hub.data.metadata.GameMetadataOverrides
+import com.couchretro.hub.data.metadata.effectiveTitle
 import com.couchretro.hub.data.preferences.AppearancePreferences
 import com.couchretro.hub.data.preferences.AppearanceSettings
 import com.couchretro.hub.data.repository.ArtworkRefreshProgress
@@ -50,6 +55,8 @@ data class AppUiState(
     val platformCounts: Map<String, Int> = emptyMap(),
     val recentGames: List<GameEntity> = emptyList(),
     val folders: List<FolderEntity> = emptyList(),
+    val collections: List<CollectionEntity> = emptyList(),
+    val collectionGames: List<CollectionGameEntity> = emptyList(),
     val installedEmulators: List<InstalledEmulator> = emptyList(),
     val selectedGame: GameEntity? = null,
     val scanProgress: ScanProgress? = null,
@@ -72,11 +79,18 @@ data class AppUiState(
     val artworkRefresh: ArtworkRefreshProgress? = null,
 )
 
+private data class CollectionState(
+    val collections: List<CollectionEntity>,
+    val collectionGames: List<CollectionGameEntity>,
+)
+
 private data class LibraryState(
     val games: List<GameEntity>,
     val platformCounts: Map<String, Int>,
     val recentGames: List<GameEntity>,
     val folders: List<FolderEntity>,
+    val collections: List<CollectionEntity>,
+    val collectionGames: List<CollectionGameEntity>,
 )
 
 private data class UiCoreState(
@@ -131,17 +145,27 @@ class AppViewModel(
     private var scanJob: Job? = null
     private var artworkRefreshJob: Job? = null
 
+    private val collectionState = combine(
+        repository.observeCollections(),
+        repository.observeCollectionGames(),
+    ) { collections, memberships ->
+        CollectionState(collections = collections, collectionGames = memberships)
+    }
+
     private val libraryState = combine(
         repository.observeGames(),
         repository.observePlatformCounts(),
         repository.observeRecentlyPlayed(),
         repository.observeFolders(),
-    ) { games, counts, recentGames, folders ->
+        collectionState,
+    ) { games, counts, recentGames, folders, collections ->
         LibraryState(
             games = games,
             platformCounts = counts.associate { it.platform to it.gameCount },
             recentGames = recentGames,
             folders = folders,
+            collections = collections.collections,
+            collectionGames = collections.collectionGames,
         )
     }
 
@@ -197,6 +221,8 @@ class AppViewModel(
             platformCounts = core.library.platformCounts,
             recentGames = core.library.recentGames,
             folders = core.library.folders,
+            collections = core.library.collections,
+            collectionGames = core.library.collectionGames,
             installedEmulators = core.emulators,
             selectedGame = core.library.games.firstOrNull { it.uri == core.selectedUri },
             scanProgress = core.progress,
@@ -312,11 +338,266 @@ class AppViewModel(
         viewModelScope.launch {
             repository.setGameHidden(game.uri, hide)
             message.value = if (hide) {
-                "${game.displayName} is hidden. Find it under Search → Show hidden."
+                "${game.effectiveTitle} is hidden. Find it under Search → Show hidden."
             } else {
-                "${game.displayName} is back in the library."
+                "${game.effectiveTitle} is back in the library."
             }
         }
+    }
+
+    /**
+     * Saves manual title, release year, and description edits from the details
+     * screen. Blank fields clear that override. Returns false when the year is
+     * invalid so the editor can stay open with the user's input intact.
+     */
+    fun saveGameMetadata(
+        game: GameEntity,
+        rawTitle: String,
+        rawDescription: String,
+        rawYear: String,
+    ): Boolean {
+        val edits = when (
+            val result = GameMetadataOverrides.editsFromRaw(rawTitle, rawDescription, rawYear)
+        ) {
+            is GameMetadataOverrides.EditResult.InvalidYear -> {
+                message.value = "Enter a release year from ${GameMetadataOverrides.MIN_YEAR} " +
+                    "to ${GameMetadataOverrides.MAX_YEAR}, or leave it blank."
+                return false
+            }
+
+            is GameMetadataOverrides.EditResult.Valid -> result.edits
+        }
+        viewModelScope.launch {
+            try {
+                val saved = repository.updateGameMetadata(game.uri, edits)
+                message.value = if (saved) {
+                    "Game info saved."
+                } else {
+                    "This game is no longer in the library."
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                message.value = "Could not save game info."
+            }
+        }
+        return true
+    }
+
+    /** Copies a picked image into private storage and uses it as the game's cover. */
+    fun setCustomCover(game: GameEntity, imageUri: Uri) {
+        viewModelScope.launch {
+            try {
+                val saved = repository.setCustomCover(game.uri, imageUri)
+                message.value = if (saved) {
+                    "Custom cover saved."
+                } else {
+                    "This game is no longer in the library."
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                message.value = error.message ?: "Could not use that image."
+            }
+        }
+    }
+
+    fun removeCustomCover(game: GameEntity) {
+        viewModelScope.launch {
+            try {
+                val removed = repository.clearCustomCover(game.uri)
+                message.value = if (removed) {
+                    "Custom cover removed."
+                } else {
+                    "This game is no longer in the library."
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                message.value = "Could not remove the custom cover."
+            }
+        }
+    }
+
+    /** Clears every manual override for one game and restores scanned/scraped info. */
+    fun resetGameMetadata(game: GameEntity) {
+        viewModelScope.launch {
+            try {
+                val reset = repository.resetGameMetadata(game.uri)
+                message.value = if (reset) {
+                    "Game info reset to scanned details."
+                } else {
+                    "This game is no longer in the library."
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                message.value = "Could not reset game info."
+            }
+        }
+    }
+
+    /**
+     * Creates a collection, optionally adding [gameUri] straight away. Returns
+     * false synchronously when the name is blank, too long, or already taken.
+     */
+    fun createCollection(rawName: String, gameUri: String? = null): Boolean {
+        val existing = uiState.value.collections.map { it.name }
+        val name = when (val result = CollectionRules.validateName(rawName, existing)) {
+            is CollectionRules.NameResult.Valid -> result.name
+            else -> {
+                message.value = collectionNameMessage(result)
+                return false
+            }
+        }
+        viewModelScope.launch {
+            try {
+                val id = repository.createCollection(name)
+                if (id == null) {
+                    message.value = collectionNameMessage(CollectionRules.NameResult.Duplicate)
+                    return@launch
+                }
+                val added = gameUri != null && repository.addGameToCollection(id, gameUri)
+                message.value = if (gameUri != null && added) {
+                    "Created \"$name\" and added the game."
+                } else {
+                    "Collection \"$name\" created."
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                message.value = "Could not create the collection."
+            }
+        }
+        return true
+    }
+
+    /** Renames a collection; returns false synchronously on invalid or duplicate names. */
+    fun renameCollection(collection: CollectionEntity, rawName: String): Boolean {
+        val state = uiState.value.collections
+        val existing = state.firstOrNull { it.id == collection.id } ?: return false
+        val name = when (
+            val result = CollectionRules.validateName(
+                rawName,
+                state.map { it.name },
+                currentName = existing.name,
+            )
+        ) {
+            is CollectionRules.NameResult.Valid -> result.name
+            else -> {
+                message.value = collectionNameMessage(result)
+                return false
+            }
+        }
+        viewModelScope.launch {
+            try {
+                val renamed = repository.renameCollection(collection.id, name)
+                message.value = if (renamed) {
+                    "Collection renamed to \"$name\"."
+                } else {
+                    "Could not rename the collection."
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                message.value = "Could not rename the collection."
+            }
+        }
+        return true
+    }
+
+    fun setCollectionPinned(collection: CollectionEntity, pinned: Boolean) {
+        viewModelScope.launch {
+            try {
+                val saved = repository.setCollectionPinned(collection.id, pinned)
+                message.value = when {
+                    !saved -> "Collection no longer exists."
+                    pinned -> "\"${collection.name}\" pinned to Home."
+                    else -> "\"${collection.name}\" unpinned from Home."
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                message.value = "Could not update the collection."
+            }
+        }
+    }
+
+    fun deleteCollection(collection: CollectionEntity) {
+        viewModelScope.launch {
+            try {
+                val deleted = repository.deleteCollection(collection.id)
+                message.value = if (deleted) {
+                    "Deleted collection \"${collection.name}\"."
+                } else {
+                    "Collection no longer exists."
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                message.value = "Could not delete the collection."
+            }
+        }
+    }
+
+    fun moveCollection(collection: CollectionEntity, delta: Int) {
+        viewModelScope.launch {
+            runCatching { repository.moveCollection(collection.id, delta) }
+        }
+    }
+
+    /** Adds or removes [game] from [collection] depending on its current membership. */
+    fun toggleCollectionMembership(collection: CollectionEntity, game: GameEntity) {
+        val isMember = uiState.value.collectionGames.any {
+            it.collectionId == collection.id && it.gameUri == game.uri
+        }
+        viewModelScope.launch {
+            try {
+                if (isMember) {
+                    repository.removeGameFromCollection(collection.id, game.uri)
+                    message.value = "Removed ${game.effectiveTitle} from \"${collection.name}\"."
+                } else {
+                    repository.addGameToCollection(collection.id, game.uri)
+                    message.value = "Added ${game.effectiveTitle} to \"${collection.name}\"."
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                message.value = "Could not update the collection."
+            }
+        }
+    }
+
+    fun removeGameFromCollection(collection: CollectionEntity, game: GameEntity) {
+        viewModelScope.launch {
+            try {
+                val removed = repository.removeGameFromCollection(collection.id, game.uri)
+                message.value = if (removed) {
+                    "Removed ${game.effectiveTitle} from \"${collection.name}\"."
+                } else {
+                    "Game was not in that collection."
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                message.value = "Could not update the collection."
+            }
+        }
+    }
+
+    fun moveGameInCollection(collection: CollectionEntity, gameUri: String, delta: Int) {
+        viewModelScope.launch {
+            runCatching { repository.moveGameInCollection(collection.id, gameUri, delta) }
+        }
+    }
+
+    private fun collectionNameMessage(result: CollectionRules.NameResult): String = when (result) {
+        CollectionRules.NameResult.Blank -> "Enter a collection name."
+        CollectionRules.NameResult.TooLong ->
+            "Use ${CollectionRules.MAX_NAME_LENGTH} characters or fewer."
+        CollectionRules.NameResult.Duplicate ->
+            "A collection with that name already exists."
+        is CollectionRules.NameResult.Valid -> ""
     }
 
     /** Retries artwork lookup for one game, even if a scan tried recently. */
@@ -467,7 +748,8 @@ class AppViewModel(
                 backupStore.export(uri, backup)
                 backup
             }.onSuccess { backup ->
-                message.value = "Library metadata saved (${backup.games.size} games, ${backup.folders.size} folders)."
+                message.value = "Library metadata saved (${backup.games.size} games, " +
+                    "${backup.folders.size} folders, ${backup.collections.size} collections)."
             }.onFailure {
                 message.value = "Could not save library metadata: ${it.message ?: "unknown error"}"
             }
@@ -486,7 +768,15 @@ class AppViewModel(
                     if (result.missingGames > 0) {
                         append(" (${result.missingGames} not on this device)")
                     }
-                    append(" and ${result.restoredFolders} folders.")
+                    append(" and ${result.restoredFolders} folders")
+                    if (result.restoredCollections > 0) {
+                        append(", ${result.restoredCollections} collections")
+                        append(" (${result.restoredCollectionGames} games)")
+                    }
+                    if (result.missingCollectionGames > 0) {
+                        append(" (${result.missingCollectionGames} collection games not on this device)")
+                    }
+                    append(".")
                 }
             }.onFailure {
                 message.value = "Could not import library metadata: ${it.message ?: "unknown error"}"

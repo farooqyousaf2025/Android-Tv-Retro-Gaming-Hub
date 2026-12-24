@@ -43,6 +43,26 @@ interface GameDao {
     @Query("UPDATE games SET hidden = :hidden WHERE uri = :uri")
     suspend fun updateHidden(uri: String, hidden: Boolean)
 
+    @Query(
+        "UPDATE games SET customTitle = :title, customDescription = :description, " +
+            "customReleaseYear = :releaseYear WHERE uri = :uri",
+    )
+    suspend fun updateMetadataOverrides(
+        uri: String,
+        title: String?,
+        description: String?,
+        releaseYear: Int?,
+    ): Int
+
+    @Query("UPDATE games SET customCoverFile = :fileName WHERE uri = :uri")
+    suspend fun updateCustomCover(uri: String, fileName: String?): Int
+
+    @Query(
+        "UPDATE games SET customTitle = NULL, customDescription = NULL, " +
+            "customReleaseYear = NULL, customCoverFile = NULL WHERE uri = :uri",
+    )
+    suspend fun resetMetadataOverrides(uri: String): Int
+
     @Query("UPDATE games SET lastPlayedAt = :playedAt WHERE uri = :uri")
     suspend fun recordLaunch(uri: String, playedAt: Long)
 

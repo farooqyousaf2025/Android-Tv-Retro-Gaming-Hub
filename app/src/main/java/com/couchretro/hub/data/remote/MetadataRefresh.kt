@@ -1,6 +1,7 @@
 package com.couchretro.hub.data.remote
 
 import com.couchretro.hub.data.local.GameEntity
+import com.couchretro.hub.data.metadata.hasArtwork
 
 /**
  * Applies a lookup result on top of a stored game without discarding better data.
@@ -16,6 +17,9 @@ fun GameEntity.withScrapedMetadata(scraped: ScrapedMetadata, now: Long): GameEnt
         metadataSource = metadataSource ?: scraped.coverUrl?.let { "Libretro" },
     )
 
-/** Games that still have no cover artwork and are eligible for a bulk lookup. */
+/**
+ * Games that still have no artwork and are eligible for a bulk lookup. A game
+ * with a user-chosen cover already has artwork, even without a scraped cover URL.
+ */
 fun List<GameEntity>.missingArtwork(): List<GameEntity> =
-    filter { it.coverUrl.isNullOrBlank() }
+    filter { !it.hasArtwork }

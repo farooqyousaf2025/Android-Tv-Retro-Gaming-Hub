@@ -7,9 +7,18 @@ import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import androidx.room.withTransaction
 import com.couchretro.hub.data.backup.BackupApplyResult
+import com.couchretro.hub.data.backup.BackupCollection
+import com.couchretro.hub.data.backup.BackupCollectionGame
 import com.couchretro.hub.data.backup.BackupFolder
 import com.couchretro.hub.data.backup.BackupGame
 import com.couchretro.hub.data.backup.LibraryBackup
+import com.couchretro.hub.data.covers.CustomCoverStore
+import com.couchretro.hub.data.library.CollectionOrdering
+import com.couchretro.hub.data.library.CollectionRules
+import com.couchretro.hub.data.metadata.GameMetadataOverrides
+import com.couchretro.hub.data.metadata.effectiveTitle
+import com.couchretro.hub.data.local.CollectionEntity
+import com.couchretro.hub.data.local.CollectionGameEntity
 import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.data.local.FolderEntity
 import com.couchretro.hub.data.local.GameDao
@@ -37,6 +46,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 enum class ScanStage {
     SCANNING,
@@ -94,14 +104,20 @@ class LibraryRepository(
     private val scanner: RomScanner = RomScanner(context),
     private val deviceStorageScanner: DeviceStorageScanner = DeviceStorageScanner(context),
     private val metadataScraper: MetadataScraper = LibretroMetadataScraper(),
+    private val customCoverStore: CustomCoverStore = CustomCoverStore(context),
 ) {
     private val gameDao: GameDao = database.gameDao()
     private val folderDao = database.folderDao()
+    private val collectionDao = database.collectionDao()
     private val scanMutex = Mutex()
 
     fun observeGames(): Flow<List<GameEntity>> = gameDao.observeAll()
 
     fun observeFolders(): Flow<List<FolderEntity>> = folderDao.observeAll()
+
+    fun observeCollections(): Flow<List<CollectionEntity>> = collectionDao.observeAll()
+
+    fun observeCollectionGames(): Flow<List<CollectionGameEntity>> = collectionDao.observeMemberships()
 
     fun observePlatformCounts(): Flow<List<PlatformCount>> = gameDao.observePlatformCounts()
 
@@ -147,6 +163,10 @@ class LibraryRepository(
         folderDao.getAll()
             .filter { it.uri != newUri && isSameTree(Uri.parse(it.uri), treeUri) }
             .forEach { stale ->
+                gameDao.getBySourceTree(stale.uri).forEach { game ->
+                    customCoverStore.delete(game.customCoverFile)
+                    collectionDao.deleteMembershipsForGame(game.uri)
+                }
                 gameDao.deleteBySourceTree(stale.uri)
                 folderDao.delete(stale.uri)
             }
@@ -160,8 +180,7 @@ class LibraryRepository(
 
     suspend fun removeFolder(treeUri: Uri) = withContext(Dispatchers.IO) {
         if (treeUri.scheme == "device") {
-            gameDao.deleteBySourceTree(treeUri.toString())
-            folderDao.delete(treeUri.toString())
+            deleteFolderContents(treeUri.toString())
             return@withContext
         }
 
@@ -172,8 +191,16 @@ class LibraryRepository(
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
         }
-        gameDao.deleteBySourceTree(treeUri.toString())
-        folderDao.delete(treeUri.toString())
+        deleteFolderContents(treeUri.toString())
+    }
+
+    private suspend fun deleteFolderContents(treeUri: String) {
+        gameDao.getBySourceTree(treeUri).forEach { game ->
+            customCoverStore.delete(game.customCoverFile)
+            collectionDao.deleteMembershipsForGame(game.uri)
+        }
+        gameDao.deleteBySourceTree(treeUri)
+        folderDao.delete(treeUri)
     }
 
     suspend fun toggleFavorite(uri: String, favorite: Boolean) {
@@ -183,6 +210,182 @@ class LibraryRepository(
     /** Hides a file from shelves, search, and normal library filters. */
     suspend fun setGameHidden(uri: String, hidden: Boolean) {
         gameDao.updateHidden(uri, hidden)
+    }
+
+    /**
+     * Saves manual title, description, and year overrides. Null fields clear that
+     * override so the scanned or scraped value shows again. Returns false when the
+     * game is no longer in the library.
+     */
+    suspend fun updateGameMetadata(uri: String, edits: GameMetadataOverrides.Edits): Boolean =
+        withContext(Dispatchers.IO) {
+            gameDao.updateMetadataOverrides(
+                uri = uri,
+                title = GameMetadataOverrides.normalizeTitle(edits.title),
+                description = GameMetadataOverrides.normalizeDescription(edits.description),
+                releaseYear = edits.releaseYear?.takeIf(GameMetadataOverrides::isValidYear),
+            ) > 0
+        }
+
+    /**
+     * Copies a picked image into private storage and makes it the game's cover.
+     * Throws [com.couchretro.hub.data.covers.CustomCoverException] with a readable
+     * reason when the image cannot be used. The previous custom cover is deleted
+     * only after the database points at the new file.
+     */
+    suspend fun setCustomCover(uri: String, imageUri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val game = gameDao.findByUri(uri) ?: return@withContext false
+        val newFile = customCoverStore.import(uri, imageUri)
+        val updated = try {
+            gameDao.updateCustomCover(uri, newFile) > 0
+        } catch (error: Exception) {
+            customCoverStore.delete(newFile)
+            throw error
+        }
+        if (!updated) {
+            customCoverStore.delete(newFile)
+            return@withContext false
+        }
+        if (game.customCoverFile != null && game.customCoverFile != newFile) {
+            customCoverStore.delete(game.customCoverFile)
+        }
+        true
+    }
+
+    /** Removes the custom cover image and falls back to scraped artwork. */
+    suspend fun clearCustomCover(uri: String): Boolean = withContext(Dispatchers.IO) {
+        val game = gameDao.findByUri(uri) ?: return@withContext false
+        val updated = gameDao.updateCustomCover(uri, null) > 0
+        if (updated) customCoverStore.delete(game.customCoverFile)
+        updated
+    }
+
+    /** Clears every manual override for one game, including its custom cover. */
+    suspend fun resetGameMetadata(uri: String): Boolean = withContext(Dispatchers.IO) {
+        val game = gameDao.findByUri(uri) ?: return@withContext false
+        val updated = gameDao.resetMetadataOverrides(uri) > 0
+        if (updated) customCoverStore.delete(game.customCoverFile)
+        updated
+    }
+
+    /**
+     * Creates a collection after checking the name against existing ones. Returns
+     * the new row id, or null when the name is invalid or already taken.
+     */
+    suspend fun createCollection(rawName: String): Long? = withContext(Dispatchers.IO) {
+        val existing = collectionDao.getAll()
+        val name = when (
+            val validation = CollectionRules.validateName(rawName, existing.map { it.name })
+        ) {
+            is CollectionRules.NameResult.Valid -> validation.name
+            else -> return@withContext null
+        }
+        if (collectionDao.findByName(name) != null) return@withContext null
+        collectionDao.insert(
+            CollectionEntity(
+                name = name,
+                sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1,
+                createdAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    suspend fun renameCollection(id: Long, rawName: String): Boolean = withContext(Dispatchers.IO) {
+        val collection = collectionDao.findById(id) ?: return@withContext false
+        val names = collectionDao.getAll().map { it.name }
+        val name = when (
+            val validation = CollectionRules.validateName(rawName, names, collection.name)
+        ) {
+            is CollectionRules.NameResult.Valid -> validation.name
+            else -> return@withContext false
+        }
+        collectionDao.update(collection.copy(name = name))
+        true
+    }
+
+    suspend fun setCollectionPinned(id: Long, pinned: Boolean): Boolean = withContext(Dispatchers.IO) {
+        val collection = collectionDao.findById(id) ?: return@withContext false
+        collectionDao.update(collection.copy(pinned = pinned))
+        true
+    }
+
+    suspend fun deleteCollection(id: Long): Boolean = withContext(Dispatchers.IO) {
+        if (collectionDao.findById(id) == null) return@withContext false
+        database.withTransaction {
+            collectionDao.deleteMembershipsForCollection(id)
+            collectionDao.deleteById(id)
+        }
+        normalizeCollectionOrder()
+        true
+    }
+
+    /** Moves a collection one slot earlier or later and rewrites the order. */
+    suspend fun moveCollection(id: Long, delta: Int): Boolean = withContext(Dispatchers.IO) {
+        val ordered = collectionDao.getAll()
+        val index = ordered.indexOfFirst { it.id == id }
+        if (index < 0) return@withContext false
+        val moved = CollectionOrdering.move(ordered, index, delta)
+        if (moved == ordered) return@withContext false
+        database.withTransaction {
+            moved.forEachIndexed { order, collection ->
+                collectionDao.update(collection.copy(sortOrder = order))
+            }
+        }
+        true
+    }
+
+    /** Adds a game to a collection if both exist; adding twice is harmless. */
+    suspend fun addGameToCollection(collectionId: Long, gameUri: String): Boolean =
+        withContext(Dispatchers.IO) {
+            collectionDao.findById(collectionId) ?: return@withContext false
+            if (gameDao.findByUri(gameUri) == null) return@withContext false
+            val members = collectionDao.getMembers(collectionId)
+            if (members.any { it.gameUri == gameUri }) return@withContext true
+            val position = (members.maxOfOrNull { it.position } ?: -1) + 1
+            collectionDao.insertMembership(
+                CollectionGameEntity(
+                    collectionId = collectionId,
+                    gameUri = gameUri,
+                    position = position,
+                    addedAt = System.currentTimeMillis(),
+                ),
+            ) > 0
+        }
+
+    suspend fun removeGameFromCollection(collectionId: Long, gameUri: String): Boolean =
+        withContext(Dispatchers.IO) {
+            collectionDao.deleteMembership(collectionId, gameUri) > 0
+        }
+
+    /** Moves a game one slot earlier or later inside its collection. */
+    suspend fun moveGameInCollection(collectionId: Long, gameUri: String, delta: Int): Boolean =
+        withContext(Dispatchers.IO) {
+            val members = collectionDao.getMembers(collectionId)
+            val index = members.indexOfFirst { it.gameUri == gameUri }
+            if (index < 0) return@withContext false
+            val moved = CollectionOrdering.move(members, index, delta)
+            if (moved == members) return@withContext false
+            database.withTransaction {
+                moved.forEachIndexed { position, member ->
+                    collectionDao.updateMembershipPosition(
+                        collectionId = collectionId,
+                        gameUri = member.gameUri,
+                        position = position,
+                    )
+                }
+            }
+            true
+        }
+
+    private suspend fun normalizeCollectionOrder() {
+        val ordered = collectionDao.getAll()
+        database.withTransaction {
+            ordered.forEachIndexed { order, collection ->
+                if (collection.sortOrder != order) {
+                    collectionDao.update(collection.copy(sortOrder = order))
+                }
+            }
+        }
     }
 
     /**
@@ -226,7 +429,7 @@ class LibraryRepository(
                     completed = checked,
                     total = missing.size,
                     updated = updated,
-                    currentName = game.displayName,
+                    currentName = game.effectiveTitle,
                 ),
             )
             val scraped = game.toScannedRom()?.let { scrapeOrNull(it) }
@@ -241,7 +444,7 @@ class LibraryRepository(
                     completed = checked,
                     total = missing.size,
                     updated = updated,
-                    currentName = game.displayName,
+                    currentName = game.effectiveTitle,
                 ),
             )
         }
@@ -314,6 +517,26 @@ class LibraryRepository(
                     coverUrl = game.coverUrl,
                     description = game.description,
                     hidden = game.hidden,
+                    customTitle = game.customTitle,
+                    customDescription = game.customDescription,
+                    customReleaseYear = game.customReleaseYear,
+                    customCoverFile = game.customCoverFile,
+                )
+            },
+            collections = collectionDao.getAll().map { collection ->
+                BackupCollection(
+                    id = collection.id,
+                    name = collection.name,
+                    pinned = collection.pinned,
+                    sortOrder = collection.sortOrder,
+                    createdAt = collection.createdAt,
+                )
+            },
+            collectionGames = collectionDao.getAllMemberships().map { member ->
+                BackupCollectionGame(
+                    collectionId = member.collectionId,
+                    gameUri = member.gameUri,
+                    position = member.position,
                 )
             },
         )
@@ -353,8 +576,24 @@ class LibraryRepository(
             val restoredDescription = existing.description ?: saved.description
             val restoredYear = existing.releaseYear ?: saved.releaseYear
             val restoredSource = existing.metadataSource ?: saved.metadataSource
+            // Manual overrides first appear in version 3 archives. The backup wins
+            // when it carries them; a custom cover is kept only if its image is
+            // already present on this device, since the text file cannot hold it.
+            val hasOverrides = backup.version >= 3
+            val restoredCustomTitle = if (hasOverrides) saved.customTitle else existing.customTitle
+            val restoredCustomDescription =
+                if (hasOverrides) saved.customDescription else existing.customDescription
+            val restoredCustomYear =
+                if (hasOverrides) saved.customReleaseYear else existing.customReleaseYear
+            val restoredCustomCover = if (hasOverrides) {
+                saved.customCoverFile?.takeIf(customCoverStore::exists)
+            } else {
+                existing.customCoverFile
+            }
             val hasMetadata = restoredCover != null || restoredDescription != null ||
-                restoredYear != null || restoredSource != null
+                restoredYear != null || restoredSource != null ||
+                restoredCustomTitle != null || restoredCustomDescription != null ||
+                restoredCustomYear != null || restoredCustomCover != null
             gameDao.upsertAll(
                 listOf(
                     existing.copy(
@@ -369,14 +608,91 @@ class LibraryRepository(
                         metadataUpdatedAt = existing.metadataUpdatedAt
                             ?: if (hasMetadata) now else null,
                         hidden = if (backup.version >= 2) saved.hidden else existing.hidden,
+                        customTitle = restoredCustomTitle,
+                        customDescription = restoredCustomDescription,
+                        customReleaseYear = restoredCustomYear,
+                        customCoverFile = restoredCustomCover,
                     ),
                 ),
             )
+            if (existing.customCoverFile != null && existing.customCoverFile != restoredCustomCover) {
+                customCoverStore.delete(existing.customCoverFile)
+            }
+        }
+
+        var restoredCollections = 0
+        var restoredCollectionGames = 0
+        var missingCollectionGames = 0
+        if (backup.version >= 4) {
+            val localByName = collectionDao.getAll()
+                .associateBy { it.name.lowercase(Locale.ROOT) }
+                .toMutableMap()
+            val backupIdToLocalId = mutableMapOf<Long, Long>()
+            val backupMembersByCollection = backup.collectionGames.groupBy { it.collectionId }
+            backup.collections.forEach { saved ->
+                val key = saved.name.lowercase(Locale.ROOT)
+                val existing = localByName[key]
+                val localId = if (existing != null) {
+                    collectionDao.update(
+                        existing.copy(
+                            pinned = saved.pinned,
+                            sortOrder = saved.sortOrder,
+                            createdAt = saved.createdAt.takeIf { it > 0 } ?: existing.createdAt,
+                        ),
+                    )
+                    existing.id
+                } else {
+                    val newId = collectionDao.insert(
+                        CollectionEntity(
+                            name = saved.name,
+                            pinned = saved.pinned,
+                            sortOrder = saved.sortOrder,
+                            createdAt = saved.createdAt.takeIf { it > 0 } ?: now,
+                        ),
+                    )
+                    val created = collectionDao.findById(newId)
+                    if (created != null) localByName[key] = created
+                    newId
+                }
+                backupIdToLocalId[saved.id] = localId
+                restoredCollections += 1
+            }
+            backupIdToLocalId.forEach { (backupId, localId) ->
+                // Restore the collection's order and membership from the backup,
+                // keeping only games that are actually present on this device.
+                collectionDao.deleteMembershipsForCollection(localId)
+                val members = backupMembersByCollection[backupId].orEmpty()
+                    .sortedWith(
+                        compareBy<BackupCollectionGame> { it.position }
+                            .thenBy { it.gameUri },
+                    )
+                var position = 0
+                members.forEach { member ->
+                    if (gameDao.findByUri(member.gameUri) == null) {
+                        missingCollectionGames += 1
+                        return@forEach
+                    }
+                    collectionDao.insertMembership(
+                        CollectionGameEntity(
+                            collectionId = localId,
+                            gameUri = member.gameUri,
+                            position = position,
+                            addedAt = now,
+                        ),
+                    )
+                    position += 1
+                    restoredCollectionGames += 1
+                }
+            }
+            normalizeCollectionOrder()
         }
         BackupApplyResult(
             matchedGames = matched,
             missingGames = missing,
             restoredFolders = restoredFolders,
+            restoredCollections = restoredCollections,
+            restoredCollectionGames = restoredCollectionGames,
+            missingCollectionGames = missingCollectionGames,
         )
     }
 
@@ -578,9 +894,17 @@ class LibraryRepository(
         )
         database.withTransaction {
             if (plan.deleteMissing) {
-                plan.missingUris.forEach { uri -> gameDao.deleteByUri(uri) }
+                plan.missingUris.forEach { uri ->
+                    collectionDao.deleteMembershipsForGame(uri)
+                    gameDao.deleteByUri(uri)
+                }
             }
             gameDao.upsertAll(merged)
+        }
+        if (plan.deleteMissing) {
+            val missing = plan.missingUris.toSet()
+            previous.filter { it.uri in missing }
+                .forEach { game -> customCoverStore.delete(game.customCoverFile) }
         }
         return PersistResult(
             gameCount = merged.size,
@@ -666,9 +990,17 @@ class LibraryRepository(
                     )
                     database.withTransaction {
                         if (plan.deleteMissing) {
-                            plan.missingUris.forEach { uri -> gameDao.deleteByUri(uri) }
+                            plan.missingUris.forEach { uri ->
+                                collectionDao.deleteMembershipsForGame(uri)
+                                gameDao.deleteByUri(uri)
+                            }
                         }
                         gameDao.upsertAll(merged)
+                    }
+                    if (plan.deleteMissing) {
+                        plan.missingUris.forEach { uri ->
+                            customCoverStore.delete(existing[uri]?.customCoverFile)
+                        }
                     }
                     emit(
                         ScanProgress(
@@ -722,6 +1054,11 @@ class LibraryRepository(
                 ?: metadata?.coverUrl?.let { "Libretro" },
             addedAt = previous?.addedAt ?: now,
             hidden = previous?.hidden ?: false,
+            // Manual overrides belong to the user, not the scan, so they survive rescans.
+            customTitle = previous?.customTitle,
+            customDescription = previous?.customDescription,
+            customReleaseYear = previous?.customReleaseYear,
+            customCoverFile = previous?.customCoverFile,
         )
     }
 

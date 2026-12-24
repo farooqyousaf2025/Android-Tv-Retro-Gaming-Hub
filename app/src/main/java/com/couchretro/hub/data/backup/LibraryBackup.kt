@@ -1,5 +1,10 @@
 package com.couchretro.hub.data.backup
 
+import com.couchretro.hub.data.covers.CustomCoverFiles
+import com.couchretro.hub.data.library.CollectionRules
+import com.couchretro.hub.data.metadata.GameMetadataOverrides
+import java.util.Locale
+
 /**
  * Portable library metadata. ROM contents, BIOS files, firmware and save data
  * are intentionally excluded: only what CouchRetro itself knows is exported.
@@ -24,6 +29,31 @@ data class BackupGame(
     val coverUrl: String? = null,
     val description: String? = null,
     val hidden: Boolean = false,
+    /** Manual overrides; null means the scanned or scraped value is used. */
+    val customTitle: String? = null,
+    val customDescription: String? = null,
+    val customReleaseYear: Int? = null,
+    /**
+     * Name of a cover image in the app's private storage. The image itself is not
+     * in the text backup, so an import only keeps this when the file already exists.
+     */
+    val customCoverFile: String? = null,
+)
+
+/** A user-made collection. [id] only links records inside one backup file. */
+data class BackupCollection(
+    val id: Long,
+    val name: String,
+    val pinned: Boolean = false,
+    val sortOrder: Int = 0,
+    val createdAt: Long = 0L,
+)
+
+/** One game's ordered membership in a [BackupCollection]. */
+data class BackupCollectionGame(
+    val collectionId: Long,
+    val gameUri: String,
+    val position: Int = 0,
 )
 
 data class LibraryBackup(
@@ -31,6 +61,8 @@ data class LibraryBackup(
     val exportedAt: Long = 0L,
     val folders: List<BackupFolder> = emptyList(),
     val games: List<BackupGame> = emptyList(),
+    val collections: List<BackupCollection> = emptyList(),
+    val collectionGames: List<BackupCollectionGame> = emptyList(),
 )
 
 /** What an import changed, so the UI can report an honest result. */
@@ -38,6 +70,9 @@ data class BackupApplyResult(
     val matchedGames: Int = 0,
     val missingGames: Int = 0,
     val restoredFolders: Int = 0,
+    val restoredCollections: Int = 0,
+    val restoredCollectionGames: Int = 0,
+    val missingCollectionGames: Int = 0,
 )
 
 /**
@@ -49,7 +84,7 @@ data class BackupApplyResult(
  * when a newer backup introduces new records.
  */
 object BackupCodec {
-    const val VERSION = 2
+    const val VERSION = 4
     private const val HEADER = "couchretro-library-backup"
     private const val SEPARATOR = '|'
     private const val FIELD_SEPARATOR = "|"
@@ -85,6 +120,32 @@ object BackupCodec {
                     escape(game.coverUrl.orEmpty()),
                     escape(game.description.orEmpty()),
                     if (game.hidden) "1" else "0",
+                    escape(game.customTitle.orEmpty()),
+                    escape(game.customDescription.orEmpty()),
+                    game.customReleaseYear?.toString().orEmpty(),
+                    escape(game.customCoverFile.orEmpty()),
+                ).joinToString(FIELD_SEPARATOR),
+            )
+        }
+        backup.collections.forEach { collection ->
+            appendLine(
+                listOf(
+                    "collection",
+                    collection.id.toString(),
+                    escape(collection.name),
+                    if (collection.pinned) "1" else "0",
+                    collection.sortOrder.toString(),
+                    collection.createdAt.toString(),
+                ).joinToString(FIELD_SEPARATOR),
+            )
+        }
+        backup.collectionGames.forEach { member ->
+            appendLine(
+                listOf(
+                    "collectionGame",
+                    member.collectionId.toString(),
+                    escape(member.gameUri),
+                    member.position.toString(),
                 ).joinToString(FIELD_SEPARATOR),
             )
         }
@@ -126,13 +187,55 @@ object BackupCodec {
                 description = unescape(parts[11]).ifBlank { null },
                 // Version 1 archives end here; a missing field means visible.
                 hidden = parts.getOrNull(12) == "1",
+                // Version 2 archives end here; missing overrides mean "use scanned info".
+                customTitle = unescape(parts.getOrNull(13).orEmpty()).ifBlank { null },
+                customDescription = unescape(parts.getOrNull(14).orEmpty()).ifBlank { null },
+                customReleaseYear = parts.getOrNull(15)?.toIntOrNull()
+                    ?.takeIf(GameMetadataOverrides::isValidYear),
+                customCoverFile = unescape(parts.getOrNull(16).orEmpty())
+                    .takeIf(CustomCoverFiles::isSafeName),
             )
         }
+        val collections = fields.mapNotNull { parts ->
+            if (parts.size < 6 || parts[0] != "collection") return@mapNotNull null
+            val id = parts[1].toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+            val name = when (
+                val validated = CollectionRules.validateName(unescape(parts[2]), emptyList())
+            ) {
+                is CollectionRules.NameResult.Valid -> validated.name
+                else -> return@mapNotNull null
+            }
+            BackupCollection(
+                id = id,
+                name = name,
+                pinned = parts[3] == "1",
+                sortOrder = parts[4].toIntOrNull() ?: 0,
+                createdAt = parts[5].toLongOrNull() ?: 0L,
+            )
+        }
+            .distinctBy { it.id }
+            .distinctBy { it.name.lowercase(Locale.ROOT) }
+        val collectionIds = collections.map { it.id }.toSet()
+        val collectionGames = fields.mapNotNull { parts ->
+            if (parts.size < 4 || parts[0] != "collectionGame") return@mapNotNull null
+            val collectionId = parts[1].toLongOrNull()
+                ?.takeIf { it in collectionIds }
+                ?: return@mapNotNull null
+            val gameUri = unescape(parts[2]).takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            BackupCollectionGame(
+                collectionId = collectionId,
+                gameUri = gameUri,
+                position = (parts[3].toIntOrNull() ?: 0).coerceAtLeast(0),
+            )
+        }.distinctBy { it.collectionId to it.gameUri }
         return LibraryBackup(
             version = version,
             exportedAt = exportedAt,
             folders = folders,
             games = games,
+            collections = collections,
+            collectionGames = collectionGames,
         )
     }
 

@@ -41,4 +41,12 @@ data class GameEntity(
     /** User asked to keep this file out of shelves, search, and normal filters. */
     @ColumnInfo(defaultValue = "0")
     val hidden: Boolean = false,
+    /** User-entered title; null or blank falls back to [displayName]. */
+    val customTitle: String? = null,
+    /** User-entered description; null or blank falls back to the scraped one. */
+    val customDescription: String? = null,
+    /** User-entered release year; null falls back to [releaseYear]. */
+    val customReleaseYear: Int? = null,
+    /** File name under the app's private custom-covers folder; wins over [coverUrl]. */
+    val customCoverFile: String? = null,
 )

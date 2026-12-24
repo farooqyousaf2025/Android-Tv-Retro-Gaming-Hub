@@ -3,9 +3,14 @@ package com.couchretro.hub.ui.home
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -18,24 +23,29 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,7 +54,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import com.couchretro.hub.R
+import com.couchretro.hub.data.library.CollectionOrganizer
 import com.couchretro.hub.data.library.GameGrouper
+import com.couchretro.hub.data.local.CollectionEntity
 import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.data.local.FolderEntity
 import com.couchretro.hub.data.local.GameEntity
@@ -58,6 +70,7 @@ import com.couchretro.hub.ui.common.SectionHeader
 import com.couchretro.hub.ui.common.TvTextButton
 import com.couchretro.hub.ui.common.launchSaf
 import com.couchretro.hub.ui.theme.Background
+import com.couchretro.hub.ui.theme.Primary
 import com.couchretro.hub.ui.theme.TextPrimary
 import com.couchretro.hub.ui.theme.TextSecondary
 
@@ -70,9 +83,12 @@ fun HomeScreen(
     onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onAppsClick: () -> Unit,
+    onCollectionsClick: () -> Unit,
+    onCollectionClick: (CollectionEntity) -> Unit,
 ) {
     var focusedConsole by remember { mutableStateOf(Console.NES) }
     var folderAwaitingAccess by remember { mutableStateOf<FolderEntity?>(null) }
+    var showGameNight by rememberSaveable { mutableStateOf(false) }
     val firstShelfFocus = remember { FocusRequester() }
     val emptyStateFocus = remember { FocusRequester() }
     // Land on something actionable instead of the Roblox banner, which sits above
@@ -114,6 +130,28 @@ fun HomeScreen(
         games.mapNotNull { game -> groupKeyByUri[game.uri]?.let { it to game } }
             .distinctBy { it.first }
             .map { it.second }
+    }
+    val pinnedCollectionShelves = remember(
+        uiState.collections,
+        uiState.collectionGames,
+        uiState.games,
+    ) {
+        CollectionOrganizer.pinnedShelves(
+            collections = uiState.collections,
+            memberships = uiState.collectionGames,
+            games = uiState.games,
+        )
+    }
+    val collectionGameCounts = remember(
+        uiState.collections,
+        uiState.collectionGames,
+        uiState.games,
+    ) {
+        CollectionOrganizer.gamesByCollection(
+            memberships = uiState.collectionGames,
+            games = uiState.games,
+            visibleOnly = true,
+        ).mapValues { (_, games) -> games.size }
     }
     val appearance = LocalAppearance.current
     val accent by animateColorAsState(
@@ -209,6 +247,15 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 28.dp),
                 ) {
+                    item(key = "game-night-banner") {
+                        GameNightBanner(
+                            onClick = { showGameNight = true },
+                            modifier = Modifier
+                                .padding(horizontal = 24.dp, vertical = 6.dp)
+                                .testTag("home-game-night"),
+                        )
+                    }
+
                     val playNext = collapseDiscs(
                         uiState.recentGames + uiState.games.filter { it.favorite },
                     ).take(12)
@@ -235,6 +282,56 @@ fun HomeScreen(
                                 initialFocusRequester =
                                     if (playNext.isEmpty()) firstShelfFocus else null,
                             )
+                        }
+                    }
+
+                    pinnedCollectionShelves.forEach { shelf ->
+                        item(key = "pinned-collection-${shelf.collection.id}") {
+                            GameShelf(
+                                title = shelf.collection.name,
+                                games = collapseDiscs(shelf.games),
+                                onGameClick = viewModel::showGame,
+                            )
+                        }
+                    }
+
+                    item {
+                        SectionHeader(title = stringResource(R.string.collections_title))
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 24.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            items(uiState.collections, key = { it.id }) { collection ->
+                                CollectionTile(
+                                    title = collection.name,
+                                    subtitle = stringResource(
+                                        if ((collectionGameCounts[collection.id] ?: 0) == 1) {
+                                            R.string.collections_game_count_one
+                                        } else {
+                                            R.string.collections_game_count
+                                        },
+                                        collectionGameCounts[collection.id] ?: 0,
+                                    ),
+                                    badge = if (collection.pinned) {
+                                        stringResource(R.string.collections_pinned)
+                                    } else {
+                                        null
+                                    },
+                                    accent = Primary,
+                                    onClick = { onCollectionClick(collection) },
+                                    modifier = Modifier.testTag("home-collection-${collection.id}"),
+                                )
+                            }
+                            item(key = "manage-collections") {
+                                CollectionTile(
+                                    title = stringResource(R.string.collections_manage),
+                                    subtitle = stringResource(R.string.collections_create_card_hint),
+                                    badge = null,
+                                    accent = Color(0xFF6A5ACD),
+                                    onClick = onCollectionsClick,
+                                    modifier = Modifier.testTag("home-manage-collections"),
+                                )
+                            }
                         }
                     }
 
@@ -304,6 +401,90 @@ fun HomeScreen(
             }
         }
     }
+
+    if (showGameNight) {
+        GameNightDialog(
+            games = uiState.games,
+            onDismiss = { showGameNight = false },
+            onPlay = { game ->
+                showGameNight = false
+                viewModel.launchGame(game)
+            },
+            onDetails = { game ->
+                showGameNight = false
+                viewModel.showGame(game.uri)
+            },
+        )
+    }
+}
+
+@Composable
+private fun GameNightBanner(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val appearance = LocalAppearance.current
+    val ring = appearance.focusRing
+    val scale by animateFloatAsState(
+        targetValue = if (focused && !appearance.reduceMotion) 1.02f else 1f,
+        animationSpec = if (appearance.reduceMotion) snap() else tween(durationMillis = 150),
+        label = "gameNightBannerScale",
+    )
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF5B3FD1).copy(alpha = 0.85f), Color(0xFF1B2340)),
+                ),
+            )
+            .then(
+                if (focused) {
+                    Modifier.border(ring.width, ring.color, shape)
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.game_night_title),
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = stringResource(R.string.game_night_banner_hint),
+                color = Color.White.copy(alpha = 0.82f),
+                fontSize = 13.sp,
+            )
+        }
+        Text(
+            text = stringResource(R.string.game_night_banner_action),
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.Black.copy(alpha = 0.32f))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+    }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -333,6 +514,87 @@ internal fun GameShelf(
                         Modifier
                     },
                 ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CollectionTile(
+    title: String,
+    subtitle: String,
+    badge: String?,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val appearance = LocalAppearance.current
+    val ring = appearance.focusRing
+    val scale by animateFloatAsState(
+        targetValue = if (focused && !appearance.reduceMotion) 1.05f else 1f,
+        animationSpec = if (appearance.reduceMotion) snap() else tween(durationMillis = 150),
+        label = "collectionTileScale",
+    )
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier = modifier
+            .width(240.dp)
+            .height(132.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(accent.copy(alpha = 0.72f), Color(0xFF171B24)),
+                ),
+            )
+            .then(
+                if (focused) {
+                    Modifier.border(ring.width, ring.color, shape)
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(16.dp),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = subtitle,
+                color = Color.White.copy(alpha = 0.82f),
+                fontSize = 12.sp,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+        if (badge != null) {
+            Text(
+                text = badge,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
     }

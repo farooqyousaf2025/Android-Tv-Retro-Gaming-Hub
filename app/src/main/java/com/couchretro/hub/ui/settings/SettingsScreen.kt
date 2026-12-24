@@ -39,6 +39,7 @@ import com.couchretro.hub.R
 import com.couchretro.hub.data.diagnostics.DiagnosticsEnvironment
 import com.couchretro.hub.data.diagnostics.DiagnosticsReport
 import com.couchretro.hub.data.local.FolderEntity
+import com.couchretro.hub.data.metadata.hasArtwork
 import com.couchretro.hub.ui.app.AppUiState
 import com.couchretro.hub.ui.common.DialogDivider
 import com.couchretro.hub.ui.common.InfoRow
@@ -179,7 +180,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(16.dp))
                 SectionTitle(stringResource(R.string.artwork_section))
                 val missingArtwork = remember(uiState.games, uiState.hiddenGames) {
-                    (uiState.games + uiState.hiddenGames).count { it.coverUrl.isNullOrBlank() }
+                    (uiState.games + uiState.hiddenGames).count { !it.hasArtwork }
                 }
                 InfoRow(
                     label = stringResource(R.string.artwork_missing_label),

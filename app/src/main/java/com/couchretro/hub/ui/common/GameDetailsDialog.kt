@@ -3,6 +3,8 @@ package com.couchretro.hub.ui.common
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,12 +24,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,14 +42,23 @@ import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import com.couchretro.hub.R
+import com.couchretro.hub.data.library.CollectionRules
+import com.couchretro.hub.data.local.CollectionEntity
+import com.couchretro.hub.data.local.CollectionGameEntity
 import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.data.local.GameEntity
+import com.couchretro.hub.data.metadata.GameMetadataOverrides
+import com.couchretro.hub.data.metadata.effectiveDescription
+import com.couchretro.hub.data.metadata.effectiveReleaseYear
+import com.couchretro.hub.data.metadata.effectiveTitle
+import com.couchretro.hub.data.metadata.hasMetadataOverrides
 import com.couchretro.hub.data.scanner.RomFormat
 import com.couchretro.hub.data.scanner.RomNameParser
 import com.couchretro.hub.emulator.EmulatorId
 import com.couchretro.hub.emulator.EmulatorPreferences
 import com.couchretro.hub.emulator.Emulators
 import com.couchretro.hub.emulator.InstalledEmulator
+import com.couchretro.hub.ui.theme.Primary
 import com.couchretro.hub.ui.theme.Surface
 import com.couchretro.hub.ui.theme.TextPrimary
 import com.couchretro.hub.ui.theme.TextSecondary
@@ -66,14 +80,26 @@ fun GameDetailsDialog(
     onSelectGame: (GameEntity) -> Unit = {},
     metadataRefreshing: Boolean = false,
     onRefreshMetadata: () -> Unit = {},
+    onSaveGameMetadata: (GameEntity, String, String, String) -> Boolean = { _, _, _, _ -> false },
+    onSetCustomCover: (GameEntity, Uri) -> Unit = { _, _ -> },
+    onRemoveCustomCover: (GameEntity) -> Unit = {},
+    onResetGameMetadata: (GameEntity) -> Unit = {},
+    collections: List<CollectionEntity> = emptyList(),
+    collectionGames: List<CollectionGameEntity> = emptyList(),
+    onToggleCollection: (CollectionEntity, GameEntity) -> Unit = { _, _ -> },
+    onCreateCollection: (String, String) -> Boolean = { _, _ -> false },
+    onMessage: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val console = Console.fromId(game.platform)
+    val title = game.effectiveTitle
+    val description = game.effectiveDescription
+    val releaseYear = game.effectiveReleaseYear
     val parsedName = remember(game.fileName) { RomNameParser.parse(game.fileName) }
-    val discGames = remember(game.platform, game.displayName, allGames) {
+    val discGames = remember(game.platform, title, allGames) {
         val sameTitle = allGames.filter {
             it.platform == game.platform &&
-                it.displayName.equals(game.displayName, ignoreCase = true)
+                it.effectiveTitle.equals(title, ignoreCase = true)
         }
         if (sameTitle.size > 1 &&
             sameTitle.any { RomNameParser.parse(it.fileName).discNumber != null }
@@ -111,8 +137,55 @@ fun GameDetailsDialog(
     val emulatorInstalled = resolvedDefinition != null && supportedInstalled.any { it.definition.id == resolvedDefinition.id }
     var showEmulatorPicker by remember(game.uri) { mutableStateOf(false) }
     val primaryActionFocus = remember { FocusRequester() }
+    var showInfoEditor by remember(game.uri) { mutableStateOf(false) }
+    var editorWasOpen by remember(game.uri) { mutableStateOf(false) }
+    var titleInput by remember(game.uri) { mutableStateOf("") }
+    var yearInput by remember(game.uri) { mutableStateOf("") }
+    var descriptionInput by remember(game.uri) { mutableStateOf("") }
+    var editError by remember(game.uri) { mutableStateOf<String?>(null) }
+    var showCollections by remember(game.uri) { mutableStateOf(false) }
+    var newCollectionInput by remember(game.uri) { mutableStateOf("") }
+    var collectionError by remember(game.uri) { mutableStateOf<String?>(null) }
+    val memberCollectionIds = remember(collectionGames, game.uri) {
+        collectionGames.filter { it.gameUri == game.uri }.map { it.collectionId }.toSet()
+    }
+    val editInfoFocus = remember { FocusRequester() }
+    val pickerUnavailable = stringResource(R.string.file_picker_unavailable)
+    val invalidYearMessage = stringResource(R.string.edit_year_invalid)
+    val collectionBlankError = stringResource(R.string.collections_error_blank)
+    val collectionTooLongError = stringResource(
+        R.string.collections_error_too_long,
+        CollectionRules.MAX_NAME_LENGTH,
+    )
+    val collectionDuplicateError = stringResource(R.string.collections_error_duplicate)
+    val coverPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) onSetCustomCover(game, uri)
+    }
+    LaunchedEffect(showInfoEditor) {
+        // Save, Done, and Reset remove the editor's buttons; bring focus back to
+        // the toggle instead of letting it fall to an unrelated control.
+        if (!showInfoEditor && editorWasOpen) {
+            editorWasOpen = false
+            withFrameNanos { }
+            runCatching { editInfoFocus.requestFocus() }
+        }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
+        // Runs inside the dialog's own window so Play is already attached when
+        // focus is requested, instead of landing on the first text button.
+        LaunchedEffect(game.uri, emulatorInstalled, preferredEmulator?.id) {
+            if (emulatorInstalled || preferredEmulator != null) {
+                repeat(6) {
+                    withFrameNanos { }
+                    if (runCatching { primaryActionFocus.requestFocus() }.isSuccess) {
+                        return@LaunchedEffect
+                    }
+                }
+            }
+        }
         Column(
             modifier = Modifier
                 .width(720.dp)
@@ -135,7 +208,7 @@ fun GameDetailsDialog(
                     verticalArrangement = Arrangement.Top,
                 ) {
                     Text(
-                        text = game.displayName,
+                        text = title,
                         color = TextPrimary,
                         fontSize = 25.sp,
                         fontWeight = FontWeight.Bold,
@@ -152,7 +225,7 @@ fun GameDetailsDialog(
                     DialogDivider()
                     InfoRow(
                         label = stringResource(R.string.game_year_label),
-                        value = game.releaseYear?.toString() ?: "—",
+                        value = releaseYear?.toString() ?: "—",
                     )
                     InfoRow(
                         label = stringResource(R.string.game_size_label),
@@ -219,19 +292,52 @@ fun GameDetailsDialog(
                     }
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = game.description ?: stringResource(R.string.no_description),
+                        text = description ?: stringResource(R.string.no_description),
                         color = TextSecondary,
                         fontSize = 13.sp,
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(8.dp))
-                    TvTextButton(
-                        text = stringResource(
-                            if (metadataRefreshing) R.string.refreshing_metadata else R.string.refresh_metadata,
-                        ),
-                        onClick = { if (!metadataRefreshing) onRefreshMetadata() },
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TvTextButton(
+                            text = stringResource(
+                                if (metadataRefreshing) R.string.refreshing_metadata else R.string.refresh_metadata,
+                            ),
+                            onClick = { if (!metadataRefreshing) onRefreshMetadata() },
+                        )
+                        TvTextButton(
+                            text = stringResource(R.string.edit_info),
+                            selected = showInfoEditor,
+                            modifier = Modifier.focusRequester(editInfoFocus),
+                            onClick = {
+                                if (!showInfoEditor) {
+                                    titleInput = game.customTitle.orEmpty()
+                                    yearInput = game.customReleaseYear?.toString().orEmpty()
+                                    descriptionInput = game.customDescription.orEmpty()
+                                    editError = null
+                                    editorWasOpen = true
+                                }
+                                showInfoEditor = !showInfoEditor
+                            },
+                        )
+                        TvTextButton(
+                            text = if (memberCollectionIds.isNotEmpty()) {
+                                stringResource(
+                                    R.string.game_collections_with_count,
+                                    memberCollectionIds.size,
+                                )
+                            } else {
+                                stringResource(R.string.game_collections)
+                            },
+                            selected = showCollections,
+                            modifier = Modifier.testTag("game-collections-toggle"),
+                            onClick = {
+                                showCollections = !showCollections
+                                collectionError = null
+                            },
+                        )
+                    }
                     if (discGames.size > 1) {
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -252,6 +358,241 @@ fun GameDetailsDialog(
                             onClick = { showEmulatorPicker = !showEmulatorPicker },
                         )
                     }
+                }
+            }
+
+            if (showInfoEditor) {
+                Spacer(Modifier.height(16.dp))
+                DialogDivider()
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.edit_info_title),
+                    color = TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.edit_info_help),
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+                EditorLabel(stringResource(R.string.edit_title_label))
+                TvTextField(
+                    value = titleInput,
+                    onValueChange = {
+                        titleInput = it
+                        editError = null
+                    },
+                    placeholder = game.displayName,
+                    fieldModifier = Modifier.testTag("game-edit-title"),
+                )
+                Spacer(Modifier.height(10.dp))
+                EditorLabel(stringResource(R.string.edit_year_label))
+                TvTextField(
+                    value = yearInput,
+                    onValueChange = { input ->
+                        yearInput = input.filter(Char::isDigit).take(4)
+                        editError = null
+                    },
+                    placeholder = game.releaseYear?.toString()
+                        ?: stringResource(R.string.edit_year_not_set),
+                    fieldModifier = Modifier.testTag("game-edit-year"),
+                    keyboardOptions = YearKeyboardOptions,
+                )
+                Spacer(Modifier.height(10.dp))
+                EditorLabel(stringResource(R.string.edit_description_label))
+                TvTextField(
+                    value = descriptionInput,
+                    onValueChange = {
+                        descriptionInput = it
+                        editError = null
+                    },
+                    placeholder = game.description ?: stringResource(R.string.no_description),
+                    fieldModifier = Modifier.testTag("game-edit-description"),
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TvTextButton(
+                        text = stringResource(R.string.edit_choose_cover),
+                        onClick = {
+                            coverPicker.launchSaf(arrayOf("image/*")) {
+                                onMessage(pickerUnavailable)
+                            }
+                        },
+                    )
+                    if (!game.customCoverFile.isNullOrBlank()) {
+                        TvTextButton(
+                            text = stringResource(R.string.edit_remove_cover),
+                            onClick = { onRemoveCustomCover(game) },
+                        )
+                    }
+                }
+                if (!game.customCoverFile.isNullOrBlank()) {
+                    Text(
+                        text = stringResource(R.string.edit_custom_cover_in_use),
+                        color = Primary,
+                        fontSize = 12.sp,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.edit_cover_help),
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                )
+                editError?.let { message ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(text = message, color = Color(0xFFFFB86B), fontSize = 13.sp)
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(
+                        onClick = {
+                            when (
+                                val result = GameMetadataOverrides.editsFromRaw(
+                                    titleInput,
+                                    descriptionInput,
+                                    yearInput,
+                                )
+                            ) {
+                                GameMetadataOverrides.EditResult.InvalidYear -> {
+                                    editError = invalidYearMessage
+                                }
+
+                                is GameMetadataOverrides.EditResult.Valid -> {
+                                    editError = null
+                                    if (onSaveGameMetadata(game, titleInput, descriptionInput, yearInput)) {
+                                        showInfoEditor = false
+                                    }
+                                }
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.edit_save))
+                    }
+                    if (game.hasMetadataOverrides) {
+                        TvTextButton(
+                            text = stringResource(R.string.edit_reset),
+                            onClick = {
+                                titleInput = ""
+                                yearInput = ""
+                                descriptionInput = ""
+                                editError = null
+                                onResetGameMetadata(game)
+                            },
+                        )
+                    }
+                    TvTextButton(
+                        text = stringResource(R.string.edit_done),
+                        onClick = {
+                            editError = null
+                            showInfoEditor = false
+                        },
+                    )
+                }
+            }
+
+            if (showCollections) {
+                Spacer(Modifier.height(16.dp))
+                DialogDivider()
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.collections_title),
+                    color = TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.game_collections_help),
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                if (collections.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.game_collections_none),
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        collections.forEach { collection ->
+                            val isMember = collection.id in memberCollectionIds
+                            TvTextButton(
+                                text = collection.name + if (isMember) " ✓" else "",
+                                selected = isMember,
+                                modifier = Modifier.testTag("game-collection-${collection.id}"),
+                                onClick = { onToggleCollection(collection, game) },
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                TvTextField(
+                    value = newCollectionInput,
+                    onValueChange = {
+                        newCollectionInput = it
+                        collectionError = null
+                    },
+                    placeholder = stringResource(R.string.game_collections_new_placeholder),
+                    fieldModifier = Modifier.testTag("game-collection-new-name"),
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(
+                        onClick = {
+                            when (
+                                val result = CollectionRules.validateName(
+                                    newCollectionInput,
+                                    collections.map { it.name },
+                                )
+                            ) {
+                                CollectionRules.NameResult.Blank -> {
+                                    collectionError = collectionBlankError
+                                }
+
+                                CollectionRules.NameResult.TooLong -> {
+                                    collectionError = collectionTooLongError
+                                }
+
+                                CollectionRules.NameResult.Duplicate -> {
+                                    collectionError = collectionDuplicateError
+                                }
+
+                                is CollectionRules.NameResult.Valid -> {
+                                    collectionError = null
+                                    if (onCreateCollection(result.name, game.uri)) {
+                                        newCollectionInput = ""
+                                    }
+                                }
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.game_collections_create_add))
+                    }
+                    TvTextButton(
+                        text = stringResource(R.string.edit_done),
+                        onClick = {
+                            newCollectionInput = ""
+                            collectionError = null
+                            showCollections = false
+                        },
+                    )
+                }
+                collectionError?.let { message ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(text = message, color = Color(0xFFFFB86B), fontSize = 13.sp)
                 }
             }
 
@@ -285,7 +626,7 @@ fun GameDetailsDialog(
                     }
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = stringResource(R.string.emulator_for_game, game.displayName.take(28)),
+                        text = stringResource(R.string.emulator_for_game, title.take(28)),
                         color = TextPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -364,11 +705,17 @@ fun GameDetailsDialog(
         }
     }
 
-    LaunchedEffect(game.uri, emulatorInstalled, preferredEmulator?.id) {
-        if (emulatorInstalled || preferredEmulator != null) {
-            runCatching { primaryActionFocus.requestFocus() }
-        }
-    }
+}
+
+@Composable
+private fun EditorLabel(text: String) {
+    Text(
+        text = text,
+        color = TextPrimary,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(bottom = 4.dp),
+    )
 }
 
 private fun formatFileSize(bytes: Long): String = when {

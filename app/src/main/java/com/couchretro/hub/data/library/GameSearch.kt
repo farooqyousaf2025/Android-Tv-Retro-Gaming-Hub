@@ -2,6 +2,7 @@ package com.couchretro.hub.data.library
 
 import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.data.local.GameEntity
+import com.couchretro.hub.data.metadata.effectiveTitle
 
 /**
  * Case-insensitive, token-based search across titles, filenames, and console
@@ -26,8 +27,16 @@ object GameSearch {
             .filter { includeHidden || !it.hidden }
             .mapNotNull { game ->
                 val console = Console.fromId(game.platform)
+                val title = game.effectiveTitle
                 val haystack = buildString {
-                    append(game.displayName.lowercase())
+                    append(title.lowercase())
+                    // Keep the scanned title searchable too, so a custom rename
+                    // never makes the original filename easier to find than the
+                    // name the user sees.
+                    if (title != game.displayName) {
+                        append(' ')
+                        append(game.displayName.lowercase())
+                    }
                     append(' ')
                     append(game.fileName.lowercase())
                     if (console != null) {
@@ -38,15 +47,15 @@ object GameSearch {
                     }
                 }
                 if (!tokens.all(haystack::contains)) return@mapNotNull null
-                val title = game.displayName.lowercase()
+                val lowerTitle = title.lowercase()
                 val rank = when {
-                    title.startsWith(tokens.first()) -> 0
-                    title.contains(tokens.first()) -> 1
+                    lowerTitle.startsWith(tokens.first()) -> 0
+                    lowerTitle.contains(tokens.first()) -> 1
                     else -> 2
                 }
                 game to rank
             }
-            .sortedWith(compareBy({ it.second }, { it.first.displayName.lowercase() }))
+            .sortedWith(compareBy({ it.second }, { it.first.effectiveTitle.lowercase() }))
             .map { it.first }
             .take(limit)
             .toList()

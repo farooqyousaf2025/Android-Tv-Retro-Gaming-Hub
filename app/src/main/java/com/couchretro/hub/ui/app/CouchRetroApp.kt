@@ -16,6 +16,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.couchretro.hub.data.local.Console
 import com.couchretro.hub.ui.apps.InstalledAppsScreen
+import com.couchretro.hub.ui.collections.CollectionsScreen
 import com.couchretro.hub.ui.common.Appearance
 import com.couchretro.hub.ui.common.GameDetailsDialog
 import com.couchretro.hub.ui.common.LocalAppearance
@@ -53,6 +54,34 @@ fun CouchRetroApp(viewModel: AppViewModel) {
                         onSearchClick = { navController.navigate("search") },
                         onSettingsClick = { navController.navigate("settings") },
                         onAppsClick = { navController.navigate("apps") },
+                        onCollectionsClick = { navController.navigate("collections/-1") },
+                        onCollectionClick = { collection ->
+                            navController.navigate("collections/${collection.id}")
+                        },
+                    )
+                }
+                composable(
+                    route = "collections/{collectionId}",
+                    arguments = listOf(
+                        navArgument("collectionId") {
+                            type = NavType.LongType
+                            defaultValue = -1L
+                        },
+                    ),
+                ) { entry ->
+                    val collectionId = entry.arguments?.getLong("collectionId") ?: -1L
+                    CollectionsScreen(
+                        uiState = uiState,
+                        initialCollectionId = collectionId.takeIf { it > 0 },
+                        onBack = { navController.popBackStack() },
+                        onGameClick = viewModel::showGame,
+                        onCreateCollection = { name -> viewModel.createCollection(name) },
+                        onRenameCollection = viewModel::renameCollection,
+                        onDeleteCollection = viewModel::deleteCollection,
+                        onSetCollectionPinned = viewModel::setCollectionPinned,
+                        onMoveCollection = viewModel::moveCollection,
+                        onRemoveGameFromCollection = viewModel::removeGameFromCollection,
+                        onMoveGameInCollection = viewModel::moveGameInCollection,
                     )
                 }
                 composable("search") {
@@ -139,6 +168,17 @@ fun CouchRetroApp(viewModel: AppViewModel) {
                 onSelectGame = { disc -> viewModel.showGame(disc.uri) },
                 metadataRefreshing = uiState.metadataRefreshing,
                 onRefreshMetadata = { viewModel.refreshMetadata(game) },
+                onSaveGameMetadata = viewModel::saveGameMetadata,
+                onSetCustomCover = viewModel::setCustomCover,
+                onRemoveCustomCover = viewModel::removeCustomCover,
+                onResetGameMetadata = viewModel::resetGameMetadata,
+                collections = uiState.collections,
+                collectionGames = uiState.collectionGames,
+                onToggleCollection = viewModel::toggleCollectionMembership,
+                onCreateCollection = { rawName, gameUri ->
+                    viewModel.createCollection(rawName, gameUri)
+                },
+                onMessage = viewModel::showMessage,
             )
         }
     }

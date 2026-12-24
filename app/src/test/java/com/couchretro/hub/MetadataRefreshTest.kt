@@ -6,6 +6,7 @@ import com.couchretro.hub.data.remote.missingArtwork
 import com.couchretro.hub.data.remote.withScrapedMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MetadataRefreshTest {
@@ -110,5 +111,46 @@ class MetadataRefreshTest {
         val missing = listOf(withCover, game, blankCover).missingArtwork()
 
         assertEquals(listOf(game.uri, blankCover.uri), missing.map { it.uri })
+    }
+
+    @Test
+    fun `games with a custom cover count as having artwork`() {
+        val customCover = game.copy(
+            uri = "content://roms/custom.nes",
+            customCoverFile = "0123456789abcdef-1.cover",
+        )
+
+        val missing = listOf(game, customCover).missingArtwork()
+
+        assertEquals(listOf(game.uri), missing.map { it.uri })
+    }
+
+    @Test
+    fun `scraped metadata never replaces manual overrides`() {
+        val stored = game.copy(
+            customTitle = "My Mario",
+            customDescription = "My notes",
+            customReleaseYear = 1984,
+            customCoverFile = "0123456789abcdef-1.cover",
+        )
+
+        val refreshed = stored.withScrapedMetadata(
+            ScrapedMetadata(
+                coverUrl = "https://example.invalid/mario.png",
+                description = "A plumber saves a kingdom.",
+                releaseYear = 1985,
+            ),
+            now = 77L,
+        )
+
+        assertEquals("My Mario", refreshed.customTitle)
+        assertEquals("My notes", refreshed.customDescription)
+        assertEquals(1984, refreshed.customReleaseYear)
+        assertEquals("0123456789abcdef-1.cover", refreshed.customCoverFile)
+        // Scraped values are still stored underneath so Reset has something to show.
+        assertEquals("https://example.invalid/mario.png", refreshed.coverUrl)
+        assertEquals("A plumber saves a kingdom.", refreshed.description)
+        assertEquals(1985, refreshed.releaseYear)
+        assertTrue(refreshed.metadataUpdatedAt == 77L)
     }
 }

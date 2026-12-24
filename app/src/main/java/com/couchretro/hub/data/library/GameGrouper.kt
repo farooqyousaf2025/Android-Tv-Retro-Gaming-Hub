@@ -1,6 +1,7 @@
 package com.couchretro.hub.data.library
 
 import com.couchretro.hub.data.local.GameEntity
+import com.couchretro.hub.data.metadata.effectiveTitle
 import com.couchretro.hub.data.scanner.RomNameParser
 
 /** One shelf/grid entry. Multi-disc sets keep every disc in [games]. */
@@ -24,8 +25,9 @@ object GameGrouper {
         val buckets = LinkedHashMap<String, MutableList<GameEntity>>()
         games.forEach { game ->
             val disc = discNumber(game)
+            // Group by the title the user sees, so a renamed disc stays with its set.
             val key = if (disc != null) {
-                "${game.platform}|${game.displayName.lowercase()}"
+                "${game.platform}|${game.effectiveTitle.lowercase()}"
             } else {
                 "single|${game.uri}"
             }
@@ -38,7 +40,7 @@ object GameGrouper {
                     { it.fileName.lowercase() },
                 ),
             )
-            GameGroup(key = key, title = sorted.first().displayName, games = sorted)
+            GameGroup(key = key, title = sorted.first().effectiveTitle, games = sorted)
         }
         return if (sortByTitle) groups.sortedBy { it.title.lowercase() } else groups
     }
